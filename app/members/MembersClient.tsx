@@ -28,11 +28,12 @@ type MemberWithGuilds = {
   [key: string]: any;
 };
 
-type ColumnKey = "accountName" | "status" | "guilds" | "wvwMember" | "isAllianceMember" | "manualRole" | "discordName" | "invitedBy" | "comment";
+type ColumnKey = "accountName" | "status" | "gw2mistsActivity" | "guilds" | "wvwMember" | "isAllianceMember" | "manualRole" | "discordName" | "invitedBy" | "comment";
 
 const DEFAULT_VISIBLE_COLUMNS: Record<ColumnKey, boolean> = {
   accountName: true,
   status: true,
+  gw2mistsActivity: true,
   guilds: true,
   wvwMember: true,
   isAllianceMember: true,
@@ -109,6 +110,7 @@ export default function MembersClient({
   // Column Filter State
   const [colSearchAccount, setColSearchAccount] = useState("");
   const [colSearchStatus, setColSearchStatus] = useState("ALL");
+  const [colSearchMists, setColSearchMists] = useState("ALL");
   const [colSearchGuild, setColSearchGuild] = useState("ALL");
   const [colSearchGuildExclusive, setColSearchGuildExclusive] = useState(false);
   const [colSearchWvw, setColSearchWvw] = useState("ALL");
@@ -153,6 +155,12 @@ export default function MembersClient({
       } else {
         filtered = filtered.filter(m => m.status === colSearchStatus);
       }
+    }
+    if (colSearchMists !== "ALL") {
+      filtered = filtered.filter(m => {
+        const mistsStatus = m.gw2mistsActivity?.status || "NO_DATA";
+        return mistsStatus === colSearchMists;
+      });
     }
     if (colSearchGuild !== "ALL") {
       filtered = filtered.filter(m => {
@@ -214,6 +222,15 @@ export default function MembersClient({
       } else if (sortField === "discordName") {
         valA = a.customDiscordName || a.linkedUser?.name || "";
         valB = b.customDiscordName || b.linkedUser?.name || "";
+      } else if (sortField === "gw2mistsActivity") {
+        const score = (m: MemberWithGuilds) => {
+          const act = m.gw2mistsActivity;
+          if (!act || act.status === "NO_DATA") return -2;
+          if (act.status === "INACTIVE") return -1;
+          return typeof act.kills === "number" && act.kills > 0 ? act.kills : 0.5;
+        };
+        valA = score(a);
+        valB = score(b);
       } else {
         valA = a[sortField];
         valB = b[sortField];
@@ -230,7 +247,7 @@ export default function MembersClient({
   }, [
     initialMembers, 
     sortField, sortDir, 
-    colSearchAccount, colSearchStatus, colSearchGuild, colSearchGuildExclusive, colSearchWvw, colSearchAlliance, colSearchRole, colSearchDiscord, colSearchInvitedBy, colSearchComment,
+    colSearchAccount, colSearchStatus, colSearchMists, colSearchGuild, colSearchGuildExclusive, colSearchWvw, colSearchAlliance, colSearchRole, colSearchDiscord, colSearchInvitedBy, colSearchComment,
     globalSearch, globalSearchFields
   ]);
 
@@ -282,6 +299,9 @@ export default function MembersClient({
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={visibleCols.status} onChange={() => toggleColumn('status')} /> {t("columnStatus")}
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={visibleCols.gw2mistsActivity} onChange={() => toggleColumn('gw2mistsActivity')} /> {t("columnGw2Mists")}
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={visibleCols.guilds} onChange={() => toggleColumn('guilds')} /> {t("columnGuilds")}
@@ -372,6 +392,17 @@ export default function MembersClient({
                   </select>
                 </th>
               )}
+              {visibleCols.gw2mistsActivity && (
+                <th>
+                  <div onClick={() => handleSort("gw2mistsActivity")} style={{cursor:"pointer", marginBottom: '8px'}}>{t("columnGw2Mists")} <SortIcon field="gw2mistsActivity" /></div>
+                  <select className="col-search-select" value={colSearchMists} onChange={e => setColSearchMists(e.target.value)}>
+                    <option value="ALL">{t("allStatuses")}</option>
+                    <option value="ACTIVE">{t("mistsActive")}</option>
+                    <option value="INACTIVE">{t("mistsInactive")}</option>
+                    <option value="NO_DATA">{t("mistsNoData")}</option>
+                  </select>
+                </th>
+              )}
               {visibleCols.guilds && (
                 <th>
                   <div style={{ marginBottom: '8px' }}>{t("columnGuilds")}</div>
@@ -449,6 +480,30 @@ export default function MembersClient({
                       <span className={`status-badge status-${m.status.toLowerCase()}`}>
                         {m.status}
                       </span>
+                    </td>
+                  )}
+                  {visibleCols.gw2mistsActivity && (
+                    <td>
+                      {m.gw2mistsActivity?.status === "ACTIVE" ? (
+                        <span
+                          className="status-badge status-mists-active"
+                          title={
+                            m.gw2mistsActivity.matchedStat
+                              ? `${m.gw2mistsActivity.matchedStat}: ${m.gw2mistsActivity.matchedValue}`
+                              : undefined
+                          }
+                        >
+                          {typeof m.gw2mistsActivity.kills === "number" && m.gw2mistsActivity.kills > 0
+                            ? `${m.gw2mistsActivity.kills.toLocaleString("de-DE")} Kills`
+                            : t("mistsActive")}
+                        </span>
+                      ) : m.gw2mistsActivity?.status === "INACTIVE" ? (
+                        <span className="status-badge status-mists-inactive">
+                          {t("mistsInactive")}
+                        </span>
+                      ) : (
+                        <span style={{ opacity: 0.45 }}>-</span>
+                      )}
                     </td>
                   )}
                   {visibleCols.guilds && (

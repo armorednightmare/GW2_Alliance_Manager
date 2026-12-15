@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { resolveGuildsFromToken, addGuild, deleteGuild, updateGuildToken, triggerSync, toggleAllianceGuild, addManualGuild, toggleGuildPublicRanks, fixWrongInvitedBy } from "./actions";
+import { resolveGuildsFromToken, addGuild, deleteGuild, updateGuildToken, triggerSync, triggerGw2MistsSync, toggleAllianceGuild, addManualGuild, toggleGuildPublicRanks, fixWrongInvitedBy } from "./actions";
 import { isHigherStaff } from "@/lib/permissions-client";
 
 type GuildInfo = { id: string; name: string; tag: string };
@@ -196,6 +196,20 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
       const logs = await triggerSync();
       setSyncLogs(logs);
       feedback(`Sync abgeschlossen – ${logs.length} Änderung(en)`);
+    } catch (e: any) {
+      feedback(e.message, true);
+    }
+    setBusy(false);
+  };
+
+  const handleGw2MistsSync = async () => {
+    setBusy(true);
+    setSyncLogs([]);
+    setMsg("GW2Mists Aktivitäts-Sync läuft…");
+    try {
+      const logs = await triggerGw2MistsSync();
+      setSyncLogs(logs);
+      feedback("GW2Mists Aktivitäts-Sync abgeschlossen");
     } catch (e: any) {
       feedback(e.message, true);
     }
@@ -518,6 +532,16 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
           style={{ padding: "0.8rem 1.5rem" }}
         >
           🔄 {busy && syncLogs.length === 0 ? "Sync läuft…" : "Guild Roster Sync starten"}
+        </button>
+
+        <button
+          onClick={handleGw2MistsSync}
+          disabled={busy}
+          className="btn-secondary"
+          style={{ padding: "0.8rem 1.3rem", background: "rgba(46, 204, 113, 0.15)", border: "1px solid rgba(46, 204, 113, 0.4)", color: "#2ecc71" }}
+          title="Prüft Season-Kills & WvW-Aktivität über gw2mists.com"
+        >
+          ⚔️ {busy ? "Läuft…" : "GW2Mists Aktivität prüfen"}
         </button>
 
         {user?.role === "ADMIN" && (

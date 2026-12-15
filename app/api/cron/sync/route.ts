@@ -57,6 +57,19 @@ export async function GET(request: Request) {
     if (shouldSync) {
       logs = await syncAllGuildRosters();
       await db.collection("settings").doc("system").set({ lastSync: new Date() }, { merge: true });
+
+      const lastGw2MistsDate = settings?.lastGw2MistsSync?.toDate ? settings.lastGw2MistsSync.toDate() : null;
+      const shouldSyncMists = !lastGw2MistsDate || (Date.now() - lastGw2MistsDate.getTime()) >= 60 * 60 * 1000;
+      if (shouldSyncMists) {
+        try {
+          const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
+          const mistsLogs = await syncGw2MistsActivity();
+          logs.push(...mistsLogs);
+        } catch (mistsErr: any) {
+          console.error("GW2Mists Cron Sync Error:", mistsErr.message);
+          logs.push(`GW2Mists Sync Fehler: ${mistsErr.message}`);
+        }
+      }
       
       const { revalidateTag } = await import("next/cache");
       revalidateTag("members");

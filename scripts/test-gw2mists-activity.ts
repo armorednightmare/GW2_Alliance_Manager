@@ -1,4 +1,5 @@
-import * as admin from "firebase-admin";
+import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import * as fs from "fs";
 
 type Gw2MistsStat =
@@ -64,10 +65,19 @@ const MAX_PER_PAGE = 100;
  * wenn ein Spieler zwar im Season-Leaderboard steht, aber unter minKills liegt.
  */
 const FALLBACK_CHECKS: Array<{ stat: Gw2MistsStat; min: number; label: string }> = [
-  { stat: "wvwRank", min: 2, label: "WvW Ranks" },
-  { stat: "capturedTargets", min: 5, label: "Captured Targets" },
-  { stat: "defendedTargets", min: 5, label: "Defended Targets" },
-  { stat: "escortedDolyaks", min: 5, label: "Escorted Dolyaks" },
+  { stat: "wvwRank", min: 1, label: "WvW Ranks" },
+  { stat: "capturedTargets", min: 1, label: "Captured Targets" },
+  { stat: "defendedTargets", min: 1, label: "Defended Targets" },
+  { stat: "escortedDolyaks", min: 1, label: "Escorted Dolyaks" },
+  { stat: "killedDolyaks", min: 1, label: "Killed Dolyaks" },
+  { stat: "capturedCamps", min: 1, label: "Captured Camps" },
+  { stat: "capturedTowers", min: 1, label: "Captured Towers" },
+  { stat: "capturedKeeps", min: 1, label: "Captured Keeps" },
+  { stat: "capturedSm", min: 1, label: "Captured SMC" },
+  { stat: "defendedCamps", min: 1, label: "Defended Camps" },
+  { stat: "defendedTowers", min: 1, label: "Defended Towers" },
+  { stat: "defendedKeeps", min: 1, label: "Defended Keeps" },
+  { stat: "defendedSm", min: 1, label: "Defended SMC" },
 ];
 
 function parseArgs() {
@@ -79,7 +89,7 @@ function parseArgs() {
 
   return {
     region: Number(getVal("--region=") ?? 2), // 2 = EU, 1 = NA
-    minKills: Number(getVal("--min-kills=") ?? 10),
+    minKills: Number(getVal("--min-kills=") ?? 1),
     limit: getVal("--limit=") ? Number(getVal("--limit=")) : undefined,
     guildFilter: getVal("--guild=")?.toLowerCase(),
     checkWeekly: args.includes("--check-weekly"),
@@ -95,10 +105,10 @@ async function initFirestoreReadOnly(projectId: string) {
     // Optional in Cloud Shell / Firebase Console
   }
 
-  if (!admin.apps.length) {
+  if (!getApps().length) {
     if (process.env.FIREBASE_PRIVATE_KEY && process.env.FIREBASE_PROJECT_ID) {
-      admin.initializeApp({
-        credential: admin.credential.cert({
+      initializeApp({
+        credential: cert({
           projectId: process.env.FIREBASE_PROJECT_ID,
           clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
           privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, "\n"),
@@ -106,11 +116,11 @@ async function initFirestoreReadOnly(projectId: string) {
       });
     } else {
       // Cloud Shell / Firebase Console nutzt Application Default Credentials
-      admin.initializeApp({ projectId });
+      initializeApp({ projectId });
     }
   }
 
-  return admin.firestore();
+  return getFirestore();
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

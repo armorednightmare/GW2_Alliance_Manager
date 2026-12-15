@@ -47,6 +47,8 @@
 .status-active { background-color: var(--accent-color); color: var(--bg-color); }
 .status-inactive_left { background-color: #7f8c8d; color: white; }
 .status-friend { background-color: #f39c12; color: white; }
+.status-mists-active { background-color: #2ecc71; color: #0b0c10; }
+.status-mists-inactive { background-color: #e74c3c; color: white; }
 
 .btn-details {
   background-color: var(--primary-color);

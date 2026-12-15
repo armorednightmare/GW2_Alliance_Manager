@@ -435,6 +435,26 @@ export async function triggerSync() {
   throw new Error("Nicht autorisiert");
 }
 
+export async function triggerGw2MistsSync() {
+  const session = (await getServerSession(authOptions)) as UserSession | null;
+  if (!session) throw new Error("Nicht eingeloggt");
+  const user = session.user;
+
+  const isStaff = user.role === "ADMIN" || user.role === "ALLIANCE_LEADER";
+  const ids = user.subGuildIds || [];
+
+  if (!isStaff && !(user.role === "GUILD_LEADER" && ids.length > 0)) {
+    throw new Error("Nicht autorisiert");
+  }
+
+  const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
+  const logs = await syncGw2MistsActivity();
+  revalidatePath("/members");
+  revalidatePath("/admin");
+  revalidateTag("members");
+  return logs;
+}
+
 export async function fixWrongInvitedBy(dryRun: boolean = true) {
   const session = await requireAdmin();
 

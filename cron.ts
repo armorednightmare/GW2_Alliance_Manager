@@ -1,5 +1,6 @@
 import { db } from "./lib/firebase-admin";
 import { syncAllGuildRosters } from "./lib/gw2api";
+import { syncGw2MistsActivity } from "./lib/gw2mists";
 
 
 async function sleep(ms: number) {
@@ -38,6 +39,8 @@ async function runCron() {
     try {
       const logs = await syncAllGuildRosters();
       console.log(`✅ Sync completed. Changes: ${logs.length}`);
+      const mistsLogs = await syncGw2MistsActivity();
+      console.log(`✅ GW2Mists sync: ${mistsLogs[mistsLogs.length - 1]}`);
     } catch (e: any) {
       console.error("❌ Sync Error:", e.message);
     }
