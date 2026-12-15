@@ -69,6 +69,9 @@ Bei jedem Aufruf prüft die Route zusätzlich den WvW-Lockout (`/v2/wvw/timers/l
 ### ❌ Fehlende Umgebungsvariablen nach Push
 - **Lösung:** Wenn Sie lokal eine neue Variable (z.B. `BACKUP_ENCRYPTION_KEY`) in die `.env` eintragen, müssen Sie diese auch in der Firebase Console unter **App Hosting -> [Dein Rollout] -> Rollout-Einstellungen -> Umgebungsvariablen** eintragen. Danach muss ein neuer Rollout angestoßen werden.
 
+### 🔍 Wer war aktiv? (Login-Protokoll)
+- Jeder erfolgreiche Login (Discord, Google, Credentials) schreibt eine strukturierte JSON-Zeile (`event: "user_activity"`, `action: "LOGIN"`, mit Name/E-Mail/Rolle/Provider) in die Server-Logs. In der Firebase-/Google-Cloud-Logging-Konsole lässt sich damit z.B. mit dem Filter `jsonPayload.event = "user_activity"` nachsehen, wer wann eingeloggt war — etwa bei unerwartet hohem Token-/Ressourcenverbrauch. Es werden keine Tokens, Passwörter oder IPs protokolliert.
+
 ---
 
 ## ✅ Überprüfung

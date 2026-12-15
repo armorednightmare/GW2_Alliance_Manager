@@ -3,6 +3,7 @@ import DiscordProvider from "next-auth/providers/discord";
 import GoogleProvider from "next-auth/providers/google";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { db } from "@/lib/firebase-admin";
+import { logUserActivity } from "@/lib/activity-log";
 import bcrypt from "bcryptjs";
 
 export const authOptions: NextAuthOptions = {
@@ -87,10 +88,13 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
-        // Successful login — reset failed attempts
-        if (user.failedLoginAttempts > 0) {
-          await userDoc.ref.update({ failedLoginAttempts: 0, lockoutUntil: null });
-        }
+        // Successful login — reset failed attempts and record lastLoginAt
+        // (parity with OAuth sign-in below, which already sets lastLoginAt).
+        await userDoc.ref.update({
+          failedLoginAttempts: 0,
+          lockoutUntil: null,
+          lastLoginAt: new Date(),
+        });
 
         return { 
           id: userDoc.id, 
@@ -103,6 +107,20 @@ export const authOptions: NextAuthOptions = {
   ],
   callbacks: {
     async signIn({ user, account, profile }: any) {
+      // Activity logging (Cloud Logging): jeder erfolgreiche Login wird als
+      // strukturierte JSON-Zeile protokolliert, damit ein Admin bei Bedarf
+      // nachsehen kann, wer aktiv war. Keine Tokens/Passwörter loggen.
+      if (account?.provider === "credentials") {
+        logUserActivity({
+          event: "LOGIN",
+          provider: "credentials",
+          userId: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role,
+        });
+      }
+
       if (account.provider === "discord" || account.provider === "google") {
         const email = user.email || (profile as any).email;
         if (!email) return false;
@@ -110,7 +128,7 @@ export const authOptions: NextAuthOptions = {
         const userSnapshot = await db.collection("users").where("email", "==", email).limit(1).get();
         
         if (userSnapshot.empty) {
-          await db.collection("users").add({
+          const created = await db.collection("users").add({
             email,
             name: user.name || (profile as any).name || (profile as any).username,
             image: user.image || (profile as any).image_url || (profile as any).picture,
@@ -118,12 +136,30 @@ export const authOptions: NextAuthOptions = {
             role: "NEW_USER",
             createdAt: new Date()
           });
+          logUserActivity({
+            event: "LOGIN",
+            provider: account.provider,
+            userId: created.id,
+            name: user.name || (profile as any).name || (profile as any).username,
+            email,
+            role: "NEW_USER",
+          });
         } else {
           // Update existing user with OAuth info if needed
           const userDoc = userSnapshot.docs[0];
+          const existingUser = userDoc.data();
           await userDoc.ref.update({
-            discordId: account.provider === "discord" ? user.id : (userDoc.data().discordId || null),
+            discordId: account.provider === "discord" ? user.id : (existingUser.discordId || null),
             lastLoginAt: new Date(),
+          });
+          logUserActivity({
+            event: "LOGIN",
+            provider: account.provider,
+            userId: userDoc.id,
+            name: existingUser.name || user.name,
+            email,
+            role: existingUser.role,
+            memberId: existingUser.memberId,
           });
         }
       }
