@@ -448,7 +448,8 @@ export async function triggerGw2MistsSync() {
   }
 
   const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
-  const logs = await syncGw2MistsActivity();
+  // Manueller Run: NO_DATA-Throttle aufheben und alle Spieler frisch prüfen.
+  const logs = await syncGw2MistsActivity(undefined, { force: true });
   revalidatePath("/members");
   revalidatePath("/admin");
   revalidateTag("members");

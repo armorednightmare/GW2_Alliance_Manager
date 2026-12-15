@@ -26,6 +26,11 @@ export interface Gw2MistsActivity {
   checkedAt: string;
 }
 
+export interface SyncGw2MistsOptions {
+  /** Normaler Cron-Lauf: frische NO_DATA-Spieler werden übersprungen. Manueller Admin-Run: alle prüfen. */
+  force?: boolean;
+}
+
 interface Gw2MistsRow {
   accountName: string;
   statsAnonymised?: number;
@@ -61,6 +66,53 @@ const FALLBACK_STATS: Gw2MistsStat[] = [
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** So lange bleibt ein NO_DATA-Ergebnis frisch und wird im Cron-Lauf nicht erneut geprüft. */
+const NO_DATA_RECHECK_MS = 24 * 60 * 60 * 1000;
+
+/** Zähler für die Baseline-Messung der API-Requests pro Sync-Lauf (wird im Log ausgegeben). */
+let leaderboardRequestCount = 0;
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await fn(items[index]);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function parseCheckedAt(value: unknown): number | null {
+  if (!value) return null;
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "string") {
+    const parsed = Date.parse(value);
+    return isNaN(parsed) ? null : parsed;
+  }
+  const maybeTimestamp = value as { toDate?: () => Date };
+  if (typeof maybeTimestamp.toDate === "function") return maybeTimestamp.toDate().getTime();
+  return null;
+}
+
+/**
+ * Existenz bei gw2mists wird aus den vorhandenen Daten abgeleitet (kein separates Feld):
+ * status NO_DATA heißt "in keinem Board gefunden". Solche Spieler werden nur
+ * sporadisch (alle 24 h bzw. bei manuellem Run) erneut geprüft.
+ */
+function isFreshNoData(activity: unknown, nowMs: number): boolean {
+  const act = activity as Gw2MistsActivity | null | undefined;
+  if (!act || act.status !== "NO_DATA") return false;
+  const checkedMs = parseCheckedAt(act.checkedAt);
+  return checkedMs !== null && nowMs - checkedMs < NO_DATA_RECHECK_MS;
+}
+
 async function postLeaderboard(
   endpoint: string,
   stat: Gw2MistsStat,
@@ -70,6 +122,7 @@ async function postLeaderboard(
   region = EU_REGION,
   attempt = 1
 ): Promise<LeaderboardResponse> {
+  leaderboardRequestCount++;
   const res = await fetch(endpoint, {
     method: "POST",
     headers: {
@@ -175,10 +228,16 @@ async function evaluateFallbackStats(
     const bulkMap = useBulk ? await loadLeaderboardStatMap(endpoint, stat, region) : undefined;
     const next: Array<{ id: string; accountName: string }> = [];
 
-    for (const m of remaining) {
-      const row = bulkMap
-        ? bulkMap.get(m.accountName.toLowerCase()) ?? null
-        : (await sleep(40), await fetchSinglePlayer(endpoint, stat, m.accountName, region));
+    const rows = bulkMap
+      ? remaining.map((m) => bulkMap.get(m.accountName.toLowerCase()) ?? null)
+      : await mapWithConcurrency(remaining, 5, async (m) => {
+          await sleep(40);
+          return fetchSinglePlayer(endpoint, stat, m.accountName, region);
+        });
+
+    for (let idx = 0; idx < remaining.length; idx++) {
+      const m = remaining[idx];
+      const row = rows[idx];
       const val = Number(row?.[stat] ?? 0);
       if (val > 0) {
         results.set(m.id, {
@@ -219,10 +278,16 @@ async function evaluateEndpoint(
   const zeroKillCandidates: Array<{ id: string; accountName: string }> = [];
   const missing: Array<{ id: string; accountName: string }> = [];
 
-  for (const m of members) {
-    const row = killsMap
-      ? killsMap.get(m.accountName.toLowerCase()) ?? null
-      : (await sleep(40), await fetchSinglePlayer(endpoint, "kills", m.accountName, region));
+  const rows = killsMap
+    ? members.map((m) => killsMap.get(m.accountName.toLowerCase()) ?? null)
+    : await mapWithConcurrency(members, 5, async (m) => {
+        await sleep(40);
+        return fetchSinglePlayer(endpoint, "kills", m.accountName, region);
+      });
+
+  for (let idx = 0; idx < members.length; idx++) {
+    const m = members[idx];
+    const row = rows[idx];
 
     if (!row) {
       missing.push(m);
@@ -268,14 +333,27 @@ async function evaluateEndpoint(
  * 1. Check Season endpoint (kills > 0, then incremental fallback stats > 0).
  * 2. For members missing from Season, run the same check on Weekly to catch 0-kill
  *    active players (e.g. wvwRank > 0) and separate INACTIVE vs NO_DATA.
+ * 3. Members with a fresh NO_DATA result (checked < 24 h ago, not found on gw2mists)
+ *    are skipped in normal cron runs and only re-checked sporadically or on manual runs.
+ *    Players found with 0 kills always run through the fallback stats.
  */
-export async function syncGw2MistsActivity(region = EU_REGION): Promise<string[]> {
+export async function syncGw2MistsActivity(
+  region = EU_REGION,
+  options: SyncGw2MistsOptions = {}
+): Promise<string[]> {
   const logs: string[] = [];
+  const startedAt = Date.now();
+  leaderboardRequestCount = 0;
   const checkedAt = new Date().toISOString();
+  const force = options.force ?? false;
 
   const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").get();
   const members = membersSnap.docs
-    .map((doc) => ({ id: doc.id, accountName: String(doc.data().accountName || "").trim() }))
+    .map((doc) => ({
+      id: doc.id,
+      accountName: String(doc.data().accountName || "").trim(),
+      gw2mistsActivity: (doc.data().gw2mistsActivity ?? null) as Gw2MistsActivity | null,
+    }))
     .filter((m) => m.accountName.length > 0);
 
   if (members.length === 0) {
@@ -283,10 +361,20 @@ export async function syncGw2MistsActivity(region = EU_REGION): Promise<string[]
     return logs;
   }
 
-  logs.push(`Prüfe GW2Mists Aktivität für ${members.length} aktive Mitglieder...`);
+  const toCheck = force
+    ? members
+    : members.filter((m) => !isFreshNoData(m.gw2mistsActivity, startedAt));
+  const skippedNoData = members.length - toCheck.length;
+
+  logs.push(`Prüfe GW2Mists Aktivität für ${toCheck.length} aktive Mitglieder...`);
+  if (skippedNoData > 0) {
+    logs.push(
+      `${skippedNoData} Spieler mit frischem NO_DATA übersprungen (Re-Check alle 24 h; manueller Run prüft alle).`
+    );
+  }
 
   const results = new Map<string, Gw2MistsActivity>();
-  const missingFromSeason = await evaluateEndpoint(SEASON_ENDPOINT, members, region, checkedAt, results);
+  const missingFromSeason = await evaluateEndpoint(SEASON_ENDPOINT, toCheck, region, checkedAt, results);
   const missingFromWeekly = await evaluateEndpoint(WEEKLY_ENDPOINT, missingFromSeason, region, checkedAt, results);
 
   for (const m of missingFromWeekly) {
@@ -319,7 +407,11 @@ export async function syncGw2MistsActivity(region = EU_REGION): Promise<string[]
   const noDataCount = entries.filter(([, a]) => a.status === "NO_DATA").length;
 
   logs.push(
-    `GW2Mists Sync fertig: ${activeCount} Aktiv, ${inactiveCount} Inaktiv, ${noDataCount} ohne Daten.`
+    `GW2Mists Sync fertig: ${activeCount} Aktiv, ${inactiveCount} Inaktiv, ${noDataCount} ohne Daten` +
+      (skippedNoData > 0 ? `, ${skippedNoData} NO_DATA übersprungen.` : ".")
+  );
+  logs.push(
+    `GW2Mists API-Requests in diesem Lauf: ${leaderboardRequestCount}, Dauer ${((Date.now() - startedAt) / 1000).toFixed(1)}s.`
   );
   return logs;
 }
