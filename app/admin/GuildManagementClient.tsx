@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { resolveGuildsFromToken, addGuild, deleteGuild, updateGuildToken, triggerSync, triggerGw2MistsSync, toggleAllianceGuild, addManualGuild, toggleGuildPublicRanks, fixWrongInvitedBy } from "./actions";
+import { resolveGuildsFromToken, addGuild, deleteGuild, updateGuildToken, triggerSync, triggerGw2MistsSync, triggerSeasonSnapshot, toggleAllianceGuild, addManualGuild, toggleGuildPublicRanks, fixWrongInvitedBy } from "./actions";
 import { isHigherStaff } from "@/lib/permissions-client";
 
 type GuildInfo = { id: string; name: string; tag: string };
@@ -210,6 +210,20 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
       const logs = await triggerGw2MistsSync();
       setSyncLogs(logs);
       feedback("GW2Mists Aktivitäts-Sync abgeschlossen");
+    } catch (e: any) {
+      feedback(e.message, true);
+    }
+    setBusy(false);
+  };
+
+  const handleSeasonSnapshot = async () => {
+    setBusy(true);
+    setSyncLogs([]);
+    setMsg("Vor-Season wird gespeichert…");
+    try {
+      const logs = await triggerSeasonSnapshot();
+      setSyncLogs(logs);
+      feedback("Vor-Season-Snapshot abgeschlossen");
     } catch (e: any) {
       feedback(e.message, true);
     }
@@ -563,6 +577,15 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
               title="Korrigiere/bereinige alte 'invitedBy'-Einträge in Firestore"
             >
               {'🛠️ "InvitedBy" bereinigen (Live)'}
+            </button>
+            <button
+              onClick={handleSeasonSnapshot}
+              disabled={busy}
+              className="btn-secondary"
+              style={{ padding: "0.8rem 1.2rem", background: "rgba(230, 126, 34, 0.15)", border: "1px solid rgba(230, 126, 34, 0.4)", color: "#e67e22" }}
+              title="Sichert die aktuelle GW2Mists-Aktivität als Vor-Season (nur innerhalb von 24 h vor dem Season-Start Freitag 18:00 UTC; läuft sonst automatisch im Cron)"
+            >
+              📸 Vor-Season speichern
             </button>
           </>
         )}

@@ -1,6 +1,7 @@
 import { db } from "./lib/firebase-admin";
 import { syncAllGuildRosters } from "./lib/gw2api";
 import { syncGw2MistsActivity } from "./lib/gw2mists";
+import { checkSeasonRollover } from "./lib/season";
 
 
 async function sleep(ms: number) {
@@ -39,6 +40,13 @@ async function runCron() {
     try {
       const logs = await syncAllGuildRosters();
       console.log(`✅ Sync completed. Changes: ${logs.length}`);
+      // Season-Rollover vor dem GW2Mists-Sync prüfen (alte Season sichern, bevor neue Kills geschrieben werden)
+      try {
+        const seasonResult = await checkSeasonRollover();
+        console.log(`📅 ${seasonResult.logs.join(" ")}`);
+      } catch (seasonErr: any) {
+        console.error("❌ Season Rollover Error:", seasonErr.message);
+      }
       const mistsLogs = await syncGw2MistsActivity();
       console.log(`✅ GW2Mists sync: ${mistsLogs[mistsLogs.length - 1]}`);
     } catch (e: any) {

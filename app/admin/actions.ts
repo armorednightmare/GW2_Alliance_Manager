@@ -455,6 +455,17 @@ export async function triggerGw2MistsSync() {
   return logs;
 }
 
+export async function triggerSeasonSnapshot() {
+  await requireAdmin();
+
+  const { checkSeasonRollover } = await import("@/lib/season");
+  const result = await checkSeasonRollover({ manual: true });
+  revalidatePath("/members");
+  revalidatePath("/admin");
+  revalidateTag("members");
+  return result.logs;
+}
+
 export async function fixWrongInvitedBy(dryRun: boolean = true) {
   const session = await requireAdmin();
 

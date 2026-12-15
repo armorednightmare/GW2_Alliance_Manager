@@ -36,6 +36,20 @@ export async function GET(request: Request) {
   }
 
   try {
+    let logs: string[] = [];
+
+    // Season-Rollover zuerst prüfen (vor jedem GW2Mists-Sync, der die Kills
+    // der neuen Season schreiben würde) – läuft bei jedem Scheduler-Ping,
+    // unabhängig vom Roster-Sync-Intervall. Die Lockout-Abfrage ist klein.
+    try {
+      const { checkSeasonRollover } = await import("@/lib/season");
+      const seasonResult = await checkSeasonRollover();
+      logs.push(...seasonResult.logs);
+    } catch (seasonErr: any) {
+      console.error("Season Rollover Error:", seasonErr.message);
+      logs.push(`Season-Rollover Fehler: ${seasonErr.message}`);
+    }
+
     const { db } = await import("@/lib/firebase-admin");
     const settingsDoc = await db.collection("settings").doc("system").get();
     const settings = settingsDoc.exists ? settingsDoc.data() : {};
@@ -53,9 +67,9 @@ export async function GET(request: Request) {
       }
     }
 
-    let logs: string[] = [];
     if (shouldSync) {
-      logs = await syncAllGuildRosters();
+      const rosterLogs = await syncAllGuildRosters();
+      logs.push(...rosterLogs);
       await db.collection("settings").doc("system").set({ lastSync: new Date() }, { merge: true });
 
       const lastGw2MistsDate = settings?.lastGw2MistsSync?.toDate ? settings.lastGw2MistsSync.toDate() : null;

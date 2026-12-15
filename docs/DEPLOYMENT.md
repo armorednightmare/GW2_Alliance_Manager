@@ -56,6 +56,9 @@ Obwohl der Cloud Scheduler **alle 10 Minuten** anklopft, bestimmen Sie im **Admi
 - Wenn Sie im Admin Panel z.B. **"Alle 2 Stunden"** eingestellt haben, bricht der Aufruf einfach ab (und spart Ressourcen), bis die 2 Stunden erreicht sind.
 - Auch die **Automatischen Backups** (Google Drive) hängen an diesem Endpunkt. Das heißt, Sie brauchen keinen separaten Job für Backups!
 
+### Season-Wechsel (Vor-Season sichern)
+Bei jedem Aufruf prüft die Route zusätzlich den WvW-Lockout (`/v2/wvw/timers/lockout`, Feld `eu`) und leitet daraus den Season-Start ab (erster Freitag 18:00 UTC nach dem Lockout). Innerhalb von 2 h vor diesem Zeitpunkt sichert sie die aktuelle GW2Mists-Aktivität automatisch als `prevSeasonActivity` an jedem Member — der reguläre `*/10`-Job oben genügt dafür. Optional können zusätzlich zwei Jobs mit Zeitzone `Europe/Berlin` auf denselben Endpunkt konfiguriert werden (Freitag 18:45 Uhr für Winterzeit und Freitag 19:45 Uhr für Sommerzeit), als zusätzliche Absicherung; ein Doppel-Snapshot wird per Season-Key verhindert.
+
 ---
 
 ## 🛠️ Troubleshooting
