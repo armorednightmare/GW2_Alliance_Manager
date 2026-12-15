@@ -141,6 +141,11 @@ export const translations = {
     activitiesHistory: "Aktivitäten / Historie",
     cleared: "(geleert)",
     noHistoryEntries: "Keine Historien-Einträge vorhanden.",
+    wvwSeason: "WvW-Season (GW2Mists)",
+    currentSeason: "Aktuelle Season",
+    previousSeason: "Vorherige Season",
+    seasonNotRecordedYet: "Noch nicht aufgezeichnet.",
+    lastChecked: "Zuletzt geprüft",
 
     // Admin
     adminTitle: "Administration",
@@ -325,6 +330,11 @@ export const translations = {
     activitiesHistory: "Activities / History",
     cleared: "(cleared)",
     noHistoryEntries: "No history entries found.",
+    wvwSeason: "WvW Season (GW2Mists)",
+    currentSeason: "Current Season",
+    previousSeason: "Previous Season",
+    seasonNotRecordedYet: "Not recorded yet.",
+    lastChecked: "Last checked",
 
     // Admin
     adminTitle: "Administration",

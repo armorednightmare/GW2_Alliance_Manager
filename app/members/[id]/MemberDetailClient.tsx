@@ -5,6 +5,54 @@ import DateDisplay from "../../components/DateDisplay";
 import Link from "next/link";
 import { updateMemberComment, addMemberToManualGuild, removeMemberFromManualGuild, updateDiscordName } from "./actions";
 
+function SeasonActivityTile({ title, activity, emptyText, isPrevious, t }: any) {
+  const tileClass = isPrevious ? "season-tile season-tile-prev" : "season-tile";
+
+  if (!activity) {
+    return (
+      <div className={tileClass}>
+        <div className="season-tile-title">{title}</div>
+        <span className="season-kills">—</span>
+        <div className="season-empty" style={{ marginTop: "0.35rem" }}>{emptyText}</div>
+      </div>
+    );
+  }
+
+  const statusClass =
+    activity.status === "ACTIVE"
+      ? "season-status-badge season-status-active"
+      : activity.status === "INACTIVE"
+        ? "season-status-badge season-status-inactive"
+        : "season-status-badge season-status-nodata";
+  const statusLabel =
+    activity.status === "ACTIVE"
+      ? t("mistsActive")
+      : activity.status === "INACTIVE"
+        ? t("mistsInactive")
+        : t("mistsNoData");
+  const killsLabel =
+    activity.status === "NO_DATA" || activity.kills === null || activity.kills === undefined
+      ? "—"
+      : Number(activity.kills).toLocaleString("de-DE");
+
+  return (
+    <div className={tileClass}>
+      <div className="season-tile-title">{title}</div>
+      <span className="season-kills">{killsLabel}</span>
+      <span className="season-kills-label">Kills</span>
+      <span className={statusClass}>{statusLabel}</span>
+      {activity.matchedStat && activity.matchedStat !== "kills" && activity.matchedValue != null && (
+        <div className="season-checked">{activity.matchedStat}: {activity.matchedValue}</div>
+      )}
+      {activity.checkedAt && (
+        <div className="season-checked">
+          {t("lastChecked")}: <DateDisplay date={activity.checkedAt} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function MemberDetailClient({
   sanitizedMember,
   sanitizedGuilds,
@@ -30,6 +78,23 @@ export default function MemberDetailClient({
           <p><strong>{t("wvwStatus")}:</strong> {sanitizedMember.wvwMember ? t("yes") : t("no")}</p>
           <p><strong>{t("allianceMemberAsk")}:</strong> {sanitizedMember.isAllianceMember ? t("yes") : t("no")}</p>
           {sanitizedMember.invitedBy && <p><strong>{t("invitedBy")}:</strong> {sanitizedMember.invitedBy}</p>}
+
+          <h3 style={{ marginTop: '1.5rem' }}>{t("wvwSeason")}</h3>
+          <div className="season-stats-grid">
+            <SeasonActivityTile
+              title={t("currentSeason")}
+              activity={sanitizedMember.gw2mistsActivity}
+              emptyText={t("mistsNoData")}
+              t={t}
+            />
+            <SeasonActivityTile
+              title={t("previousSeason")}
+              activity={sanitizedMember.prevSeasonActivity}
+              emptyText={t("seasonNotRecordedYet")}
+              isPrevious
+              t={t}
+            />
+          </div>
 
           <h3 style={{ marginTop: '1.5rem' }}>{t("guildsAndRanks")}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>

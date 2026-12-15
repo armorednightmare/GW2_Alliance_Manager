@@ -29,6 +29,72 @@
   gap: 0.5rem;
 }
 
+/* ─── WvW Season tiles (GW2Mists kills, current vs. previous season) ────── */
+
+.season-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 0.8rem 0 1.5rem;
+}
+
+.season-tile {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 1rem;
+  border-left: 3px solid var(--accent-color);
+  min-width: 0;
+}
+
+.season-tile-prev {
+  border-left-color: rgba(255, 255, 255, 0.25);
+}
+
+.season-tile-title {
+  font-size: 0.85rem;
+  opacity: 0.75;
+  margin-bottom: 0.4rem;
+}
+
+.season-kills {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.25);
+}
+
+.season-kills-label {
+  font-size: 0.8rem;
+  opacity: 0.6;
+  margin-left: 0.35rem;
+}
+
+.season-status-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 12px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
+
+.season-status-active { background-color: #2ecc71; color: #0b0c10; }
+.season-status-inactive { background-color: #e74c3c; color: white; }
+.season-status-nodata { background-color: rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.75); }
+
+.season-empty {
+  opacity: 0.6;
+  font-size: 0.9rem;
+}
+
+.season-checked {
+  font-size: 0.75rem;
+  opacity: 0.55;
+  margin-top: 0.35rem;
+}
+
 /* ─── Mobile ────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .member-profile-grid {
@@ -39,6 +105,10 @@
   .member-profile-main,
   .member-profile-history {
     width: 100%;
+  }
+
+  .season-stats-grid {
+    grid-template-columns: 1fr;
   }
 
   /* Discord name input row stacks vertically */
