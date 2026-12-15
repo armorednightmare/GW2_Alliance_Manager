@@ -71,6 +71,7 @@ Die Synchronisation (`lib/gw2api.ts`) wird regelmäßig vom Google Cloud Schedul
 
 ## 🛠 Entwicklung & Wartung
 
-- **Firebase Emulator**: Lokale Entwicklung läuft via `docker-compose` und nutzt den Firestore/Auth Emulator.
-- **Data Cleanup**: `docker exec gw2-web-firebase npx tsx scripts/clear-all-firebase.ts` zum Leeren der Emulator-Datenbank.
-- **Docker-Logs**: `docker logs -f gw2-web-firebase` zum Überwachen der Server-Logs.
+- **Build-Verifikation**: GitHub Actions (Node 20, `npm ci` + `npm run build`) bei jedem Push/PR; Produktion läuft auf Firebase App Hosting. Ein lokales Docker-Setup wird nicht mehr verwendet (archiviert unter `docker/`).
+- **Firebase Emulator (optional)**: Bei Bedarf lokal oder in CI via `npx firebase emulators:start` bzw. `firebase emulators:exec` (setzt `FIRESTORE_EMULATOR_HOST`, das `lib/firebase-admin.ts` unterstützt).
+- **Data Cleanup**: `npx tsx scripts/clear-all-firebase.ts` zum Leeren der **Emulator**-Datenbank (nur mit `FIRESTORE_EMULATOR_HOST`, niemals gegen Produktion).
+- **Server-Logs**: Firebase-App-Hosting-/Cloud-Logging (Server-`console.log`); lokal nur bei reaktiviertem Setup im Archiv unter `docker/`.

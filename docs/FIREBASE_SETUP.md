@@ -4,10 +4,10 @@ Dieses Dokument beschreibt die Konfiguration von Firebase Firestore für den GW2
 
 ## 🏛 Architektur
 
-Die Anwendung nutzt **Firebase Firestore** als primäre Datenbank. Für die lokale Entwicklung wird die **Firebase Emulator Suite** verwendet, um keine Kosten zu verursachen und offline arbeiten zu können.
+Die Anwendung nutzt **Firebase Firestore** als primäre Datenbank. Ein lokales Docker-Setup wird nicht mehr verwendet (die alten Dateien sind unter `docker/` archiviert); Build-Verifikation erfolgt über GitHub Actions, Produktion läuft auf Firebase App Hosting. Die **Firebase Emulator Suite** kann bei Bedarf weiterhin lokal oder in CI genutzt werden, um keine Kosten zu verursachen und offline arbeiten zu können.
 
 ### Daten-Modell (Firestore)
-- `settings/main`: Globale Allianz-Einstellungen (Farben, Name, Logo).
+- `settings/system`: Globale Allianz-Einstellungen (Farben, Name, Logo).
 - `guilds/{guildId}`: Informationen über synchronisierte Gilden.
 - `members/{memberId}`: Mitglieder-Daten inklusive eines Sub-Collections `history`.
 - `members/{memberId}/history/{eventId}`: Historie von Rangänderungen, Beitritten etc.
@@ -16,19 +16,24 @@ Die Anwendung nutzt **Firebase Firestore** als primäre Datenbank. Für die loka
 
 ---
 
-## 💻 Lokale Entwicklung (Emulator)
+## 💻 Entwicklung & Emulator (optional)
 
-Der Emulator startet automatisch mit `docker-compose up`.
+Ein aktives lokales Setup gibt es nicht mehr: Builds laufen in GitHub Actions, Produktion auf Firebase App Hosting. Falls lokale Entwicklung später wieder gewünscht ist, liegt das alte Docker-Setup archiviert unter `docker/` im Repo.
 
-- **Web App**: `http://localhost:3001`
+Der Emulator kann – mit lokal installiertem Node 20, Java 21 (für Firestore) und firebase-tools – auch ohne Docker direkt gestartet werden:
+
+```bash
+npx firebase emulators:start
+```
+
 - **Emulator UI**: `http://localhost:4000` (Hier können Sie Daten live im Browser einsehen/löschen)
 - **Firestore Port**: `8080`
 - **Auth Port**: `9099`
 
 ### Datenbank leeren (Reset)
-Um die lokale Datenbank komplett zu löschen und einen sauberen Zustand zu erhalten:
+Um die lokale **Emulator**-Datenbank komplett zu löschen (nur mit gesetztem `FIRESTORE_EMULATOR_HOST`, niemals gegen Produktion):
 ```bash
-docker exec gw2-web-firebase npx tsx scripts/clear-all-firebase.ts
+npx tsx scripts/clear-all-firebase.ts
 ```
 
 ---
@@ -43,7 +48,7 @@ Wenn Sie von einer alten Version des Managers migrieren möchten, nutzen Sie das
 
 ### Migration ausführen
 ```bash
-docker exec -e DATABASE_URL="ihr_postgres_link" gw2-web-firebase npx tsx scripts/migrate-railway-to-firebase.ts
+DATABASE_URL="ihr_postgres_link" npx tsx scripts/migrate-railway-to-firebase.ts
 ```
 
 Das Skript migriert automatisch:
@@ -93,7 +98,7 @@ Sobald die App online ist, müssen die Daten migriert werden:
 ## 🛠 Entwicklung & Fehlerbehebung
 
 ### Lokaler Reset (Nur Emulator!)
-Wenn du lokal im Emulator alles auf Null setzen willst:
+Wenn du lokal im Emulator alles auf Null setzen willst (nur mit `FIRESTORE_EMULATOR_HOST` gesetzt, niemals gegen Produktion):
 ```bash
-docker exec gw2-web-firebase npx tsx scripts/clear-all-firebase.ts
+npx tsx scripts/clear-all-firebase.ts
 ```

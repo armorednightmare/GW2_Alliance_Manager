@@ -16,11 +16,11 @@ A powerful web tool for managing Guild Wars 2 alliances. Keep track of your memb
 - **Frontend/Backend**: [Next.js 14](https://nextjs.org/) (App Router)
 - **Database**: [Firebase Firestore](https://firebase.google.com/products/firestore)
 - **Authentication**: [NextAuth.js](https://next-auth.js.org/) with Firebase-Admin
-- **Local Development**: Docker & [Firebase Emulator Suite](https://firebase.google.com/docs/emulator-suite)
+- **Build Verification**: GitHub Actions (Cloud Builds on every push/PR, Node 20)
 - **Production / Deployment**: [Firebase App Hosting](https://firebase.google.com/docs/app-hosting)
 
 ## 📋 Requirements
-- Docker & Docker Compose installed.
+- No local runtime required: builds run in GitHub Actions, production runs on Firebase App Hosting. (Node 20 + Firebase credentials are only needed to run the helper scripts in `scripts/` manually, e.g. in Cloud Shell.)
 - A GW2 API key with the permissions `account`, `wvw`, and `guilds` (for guild leaders) or just `account` (for regular members to link profiles).
 
 ## 🔧 Installation & Setup
@@ -32,16 +32,10 @@ cd GW2_Alliance_Manager
 ```
 
 ### 2. Configure Environment Variables
-Create a `.env` file in the root directory based on the `.env.example` template:
-```bash
-cp .env.example .env
-```
+Use `.env.example` as the checklist of required variables. In production they are stored as secrets in the Google Secret Manager / App Hosting environment (see `docs/DEPLOYMENT.md`); a local `.env` based on the template is only needed when running helper scripts yourself.
 
-### 3. Start with Docker (Local)
-```bash
-docker-compose up -d --build
-```
-The application is now accessible at `http://localhost:3001` (Web) and `http://localhost:4000` (Firebase Emulator UI).
+### 3. Build & Deploy (no local start)
+Pushing (or opening a PR) triggers GitHub Actions, which runs `npm ci` and `npm run build`. Production deployment happens via Firebase App Hosting connected to GitHub. A former local Docker setup is archived under `docker/` for possible later local development; it is not used by default.
 
 ### 4. Create the First Admin User
 1. Log in to the finished website (Local or Live) using Discord, Google, or Email.
@@ -69,11 +63,11 @@ Ein leistungsstarkes Web-Tool zur Verwaltung von Guild Wars 2 Allianzen. Behalte
 - **Frontend/Backend**: [Next.js 14](https://nextjs.org/) (App Router)
 - **Datenbank**: [Firebase Firestore](https://firebase.google.com/products/firestore)
 - **Authentifizierung**: [NextAuth.js](https://next-auth.js.org/) mit Firebase-Admin
-- **Lokale Entwicklung**: Docker & [Firebase Emulator Suite](https://firebase.google.com/docs/emulator-suite)
+- **Build-Verifikation**: GitHub Actions (Cloud Builds bei jedem Push/PR, Node 20)
 - **Produktion / Deployment**: [Firebase App Hosting](https://firebase.google.com/docs/app-hosting)
 
 ## 📋 Voraussetzungen
-- Docker & Docker Compose installiert.
+- Keine lokale Laufzeit nötig: Builds laufen in GitHub Actions, Produktion auf Firebase App Hosting. (Node 20 + Firebase-Credentials werden nur benötigt, um die Hilfsskripte in `scripts/` manuell auszuführen, z.B. in der Cloud Shell.)
 - Ein GW2 API-Key mit den Berechtigungen `account`, `wvw` und `guilds` (für Gildenleiter) bzw. nur `account` (für reguläre Mitglieder zur Profil-Verknüpfung).
 
 ## 🔧 Installation & Setup
@@ -85,16 +79,10 @@ cd GW2_Alliance_Manager
 ```
 
 ### 2. Umgebungsvariablen konfigurieren
-Erstellen Sie eine `.env` Datei im Hauptverzeichnis basierend auf der Vorlage `.env.example`:
-```bash
-cp .env.example .env
-```
+`.env.example` dient als Checkliste der benötigten Variablen. In Produktion liegen sie als Secrets im Google Secret Manager / in der App-Hosting-Umgebung (siehe `docs/DEPLOYMENT.md`); eine lokale `.env` nach Vorlage wird nur für das manuelle Ausführen der Hilfsskripte benötigt.
 
-### 3. Start mit Docker (Lokal)
-```bash
-docker-compose up -d --build
-```
-Die Anwendung ist nun unter `http://localhost:3001` (Web) und `http://localhost:4000` (Firebase Emulator UI) erreichbar.
+### 3. Build & Deploy (kein lokaler Start)
+Ein Push (oder PR) triggert GitHub Actions mit `npm ci` + `npm run build`. Das Produktions-Deployment erfolgt über das mit GitHub verbundene Firebase App Hosting. Ein früheres lokales Docker-Setup ist unter `docker/` archiviert und wird standardmäßig nicht verwendet.
 
 ### 4. Den ersten Admin-Nutzer erstellen
 1. Loggen Sie sich auf der fertigen Webseite (Lokal oder Live) mit Discord, Google oder E-Mail ein.

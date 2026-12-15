@@ -17,7 +17,7 @@ In dieser Anleitung erfahren Sie, wie Sie die notwendigen Client-IDs und Secrets
 4.  **Credentials abrufen**:
     *   Unter **"Client ID"** finden Sie Ihre ID.
     *   Klicken Sie bei **"Client Secret"** auf **"Reset Secret"** (falls noch nicht generiert), um das Secret zu erhalten.
-5.  **Environment Variables**: Tragen Sie die Werte in Ihre `.env` ein:
+5.  **Environment Variables**: Hinterlegen Sie die Werte als Umgebungsvariablen (Produktion: Google Secret Manager / Firebase App Hosting; lokal für eigene Skriptläufe ggf. in der `.env`):
     ```env
     DISCORD_CLIENT_ID="DEINE_ID"
     DISCORD_CLIENT_SECRET="DEIN_SECRET"
@@ -42,7 +42,7 @@ In dieser Anleitung erfahren Sie, wie Sie die notwendigen Client-IDs und Secrets
         *   Live (Login): `https://deinedomain.com/api/auth/callback/google`
         *   Live (Backup): `https://deinedomain.com/api/admin/backup/callback`
 5.  **Client ID & Secret**: Nach dem Klick auf **"Create"** erhalten Sie Ihre Client ID und Ihr Client Secret.
-6.  **Environment Variables**: Tragen Sie die Werte in Ihre `.env` ein:
+6.  **Environment Variables**: Hinterlegen Sie die Werte als Umgebungsvariablen (Produktion: Google Secret Manager / Firebase App Hosting; lokal für eigene Skriptläufe ggf. in der `.env`):
     ```env
     GOOGLE_CLIENT_ID="DEINE_ID"
     GOOGLE_CLIENT_SECRET="DEIN_SECRET"
@@ -54,4 +54,4 @@ In dieser Anleitung erfahren Sie, wie Sie die notwendigen Client-IDs und Secrets
 > **HTTPS-Zwang**: Google und teilweise auch Discord erlauben die Nutzung von OAuth auf externen Servern nur über eine gesicherte **HTTPS**-Verbindung. Für lokale Tests ist `http://localhost:3000` jedoch zulässig.
 
 > [!TIP]
-> Vergessen Sie nicht, nach der Konfiguration die `.env`-Datei zu speichern und den Docker-Container neu zu starten (`docker-compose restart web`), damit die Änderungen wirksam werden.
+> Vergessen Sie nicht, nach der Konfiguration die Werte in der Ziel-Umgebung zu speichern (Produktion: Secret Manager / App-Hosting-Umgebung) und einen neuen Rollout auszulösen, damit die Änderungen wirksam werden.

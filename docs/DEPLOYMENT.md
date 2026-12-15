@@ -12,7 +12,7 @@ Dieser Guide erklärt Schritt für Schritt, wie Sie den **GW2 Alliance Manager**
 
 ## 🚀 Schritt 1: Firebase Projekt & Datenbank
 
-Die Einrichtung der Firebase Firestore-Datenbank sowie die lokale Emulator-Umgebung ist detailliert im [Firebase Setup Guide](FIREBASE_SETUP.md) beschrieben. Stellen Sie sicher, dass Ihre Firestore-Datenbank im "Native Mode" läuft und die Sicherheitsregeln gesetzt sind.
+Die Einrichtung der Firebase Firestore-Datenbank ist detailliert im [Firebase Setup Guide](FIREBASE_SETUP.md) beschrieben (dort auch Hinweise zum optionalen Emulator-Einsatz; ein lokales Docker-Setup wird nicht mehr verwendet). Stellen Sie sicher, dass Ihre Firestore-Datenbank im "Native Mode" läuft und die Sicherheitsregeln gesetzt sind.
 
 ## 🔑 Schritt 2: Firebase App Hosting Deployment
 
