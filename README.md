@@ -6,6 +6,7 @@ A powerful web tool for managing Guild Wars 2 alliances. Keep track of your memb
 
 ## 🚀 Features
 - **Automatic Roster Sync**: Synchronizes member data directly from the GW2 API.
+- **WvW Activity Tracking**: Season kills & activity from gw2mists.com per member — current season in the member list and profile, previous season automatically saved at the season rollover (Friday 18:00 UTC after the WvW lockout).
 - **Role-based Permission System**: Granular access control for admins, alliance leaders, and guild leaders.
 - **Multi-Guild Support**: Guild leaders can manage multiple sub-guilds within the alliance.
 - **Activity History**: Seamless tracking of rank changes, joins, and leaves.
@@ -41,8 +42,16 @@ Pushing (or opening a PR) triggers GitHub Actions, which runs `npm ci` and `npm 
 1. Log in to the finished website (Local or Live) using Discord, Google, or Email.
 2. Go to the **Firebase Console** -> **Firestore Database**.
 3. Open the `users` collection and find your newly created profile document.
-4. Change the `role` field from `"WEB_MEMBER"` to `"ADMIN"`.
+4. Change the `role` field (initially `"NEW_USER"` for OAuth sign-ins) to `"ADMIN"`.
 5. Refresh the website, and the Admin Panel will appear in the navigation.
+
+## 📄 Documentation
+Further details can be found in the specific documents:
+- [Firebase Setup & Migration](docs/FIREBASE_SETUP.md)
+- [OAuth Setup Guide (Discord & Google)](docs/OAUTH_SETUP.md)
+- [Technical Documentation](docs/TECHNICAL.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
+- [User Guide](docs/USER_GUIDE.md)
 
 ---
 
@@ -53,6 +62,7 @@ Ein leistungsstarkes Web-Tool zur Verwaltung von Guild Wars 2 Allianzen. Behalte
 
 ## 🚀 Features
 - **Automatischer Roster-Sync**: Synchronisiert Mitgliederdaten direkt von der GW2 API.
+- **WvW-Aktivitäts-Tracking**: Season-Kills & Aktivität von gw2mists.com pro Mitglied — aktuelle Season in Mitgliederliste und Profil, vorherige Season wird beim Season-Wechsel (Freitag 18:00 UTC nach dem WvW-Lockout) automatisch gespeichert.
 - **Rollenbasiertes Rechtesystem**: Granulare Zugriffskontrolle für Admins, Allianzleiter und Gildenleiter.
 - **Multigilden-Support**: Gildenleiter können mehrere Sub-Gilden innerhalb der Allianz verwalten.
 - **Aktivitäts-Historie**: Lückenlose Verfolgung von Rangänderungen, Beitritten und Austritten.
@@ -88,14 +98,16 @@ Ein Push (oder PR) triggert GitHub Actions mit `npm ci` + `npm run build`. Das P
 1. Loggen Sie sich auf der fertigen Webseite (Lokal oder Live) mit Discord, Google oder E-Mail ein.
 2. Gehen Sie in die **Firebase Console** -> **Firestore Database**.
 3. Öffnen Sie die Sammlung `users` und suchen Sie Ihr soeben erstelltes Profil-Dokument.
-4. Ändern Sie das Feld `role` von `"WEB_MEMBER"` zu `"ADMIN"`.
+4. Ändern Sie das Feld `role` (bei OAuth-Logins initial `"NEW_USER"`) zu `"ADMIN"`.
 5. Nach einem Neuladen der Webseite erscheint das Admin-Panel in der Navigation.
 
 ## 📄 Dokumentation
 Weitere Details finden Sie in den spezifischen Dokumenten:
 - [Firebase Setup & Migration](docs/FIREBASE_SETUP.md)
 - [OAuth Setup Guide (Discord & Google)](docs/OAUTH_SETUP.md)
-- [Automatisierte Google Drive Backups](docs/BACKUP_SETUP.md)
+- [Technische Dokumentation](docs/TECHNICAL.md)
+- [Deployment Guide](docs/DEPLOYMENT.md)
+- [Benutzer-Dokumentation](docs/USER_GUIDE.md)
 
 ---
 Entwickelt für die Guild Wars 2 Community.

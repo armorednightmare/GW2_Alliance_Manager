@@ -9,10 +9,10 @@ Der **GW2 Alliance Manager** ist eine moderne Web-Anwendung, die auf dem Next.js
 ### Kern-Komponenten:
 
 1. **Next.js App Router**: Verwendet Server Components für maximale Performance und Sicherheit bei Datenbankzugriffen.
-2. **Firebase Admin SDK**: Dient als Abstraktionsschicht für die Firestore NoSQL-Datenbank und die Authentifizierung.
-3. **Guild Wars 2 API Integration**: Ein dedizierter Sync-Worker (`lib/gw2api.ts`), der Roster-Daten abruft, Heuristiken anwendet und mit Firestore abgleicht.
-4. **Google Cloud Scheduler**: Dient als externer Trigger für Hintergrundaufgaben (Cronjobs) wie Sync und Backups via HTTP POST an `/api/cron/sync`.
-5. **NextAuth.js**: Verwaltet die Authentifizierung über Discord, Google und lokale E-Mail/Passwort-Konten via Firebase-Adapter.
+2. **Firebase Admin SDK**: Dient als Abstraktionsschicht für die Firestore NoSQL-Datenbank (Server-seitig über `lib/firebase-admin.ts`).
+3. **Guild Wars 2 API Integration**: Ein dedizierter Sync-Worker (`lib/gw2api.ts`), der Roster-Daten abruft, Heuristiken anwendet und mit Firestore abgleicht. Ergänzend synchronisiert `lib/gw2mists.ts` die WvW-Aktivität (Kills/Stats) über die gw2mists-API.
+4. **Google Cloud Scheduler**: Dient als externer Trigger für Hintergrundaufgaben (Cronjobs) wie Roster-Sync, GW2Mists-Sync und Season-Snapshot via HTTP POST an `/api/cron/sync`.
+5. **NextAuth.js**: Verwaltet die Authentifizierung über Discord, Google und lokale E-Mail/Passwort-Konten. Es wird **kein** NextAuth-Adapter eingesetzt; die Callbacks (`signIn`/`jwt`/`session` in `lib/auth.ts`) lesen Rollen und Member-Verknüpfungen selbst aus der Firestore-Collection `users` (JWT-Session). Der Credentials-Provider nutzt bcrypt (inkl. Migration älterer Klartext-Passwörter und Brute-Force-Lockout). Erfolgreiche Logins werden zusätzlich als strukturierte JSON-Zeile in die Server-Logs geschrieben (Cloud Logging, `event="user_activity"`), damit ein Admin nachsehen kann, wer aktiv war.
 
 ---
 
@@ -30,9 +30,9 @@ Speichert Informationen über die in der Allianz vertretenen Gilden.
 ### 2. Members (Collection: `members`)
 Repräsentiert einen GW2-Account.
 - `accountName`: GW2 Account (z.B. `User.1234`).
-- `status`: `ACTIVE`, `INACTIVE_LEFT`, `FRIEND`.
+- `status`: `ACTIVE`, `INACTIVE_LEFT`, `INACTIVE_KICKED`.
 - `guildIds`: Ein Array von Strings (`[guild-id-1, guild-id-2]`), das als primärer Index für schnelle, fehlerfreie Zuweisungen genutzt wird.
-- `guilds`: Ein denormalisiertes Array von Objekten `{id, name, tag, rank, isAllianceGuild, lastSeenAt}` zur direkten Anzeige im UI.
+- `guilds`: Ein denormalisiertes Array von Objekten `{id, name, tag, rank, isAllianceGuild, lastUpdatedAt}` zur direkten Anzeige im UI.
 - `manualRole` / `comment`: Manuelle Notizen und Rollen.
 
 ### 3. History (Sub-Collection: `members/{id}/history`)
@@ -41,6 +41,20 @@ Protokolliert Ereignisse pro Mitglied.
 - `description`: Textuelle Beschreibung des Ereignisses.
 - `oldValue` / `newValue`: Dokumentiert Änderungen.
 - `timestamp`: Firebase Timestamp der Änderung.
+
+### 4. GW2Mists-Aktivität (Felder am Member-Dokument)
+Die WvW-Aktivität wird nicht als eigene Collection, sondern als Feld am Member gespeichert (`lib/gw2mists.ts`):
+- `gw2mistsActivity`: `{ status, kills, matchedStat, matchedValue, checkedAt }` der **aktuellen** Season.
+  - `status`: `ACTIVE` (Season-Kills > 0 oder ein Fallback-Stat > 0), `INACTIVE` (Spieler auf gw2mists gefunden, aber 0 Kills und alle Fallbacks 0 → `kills: 0`) oder `NO_DATA` (in keinem Board gefunden → `kills: null`, z.B. nicht bei gw2mists registriert – kein separates Flag nötig).
+  - Fallback-Stats (nur für gefundene Spieler mit `kills=0`): u.a. `wvwRank`, `capturedTargets`, `defendedTargets` (13 Stats, sequenziell bis zum ersten Treffer).
+  - **Throttle**: Frische `NO_DATA`-Ergebnisse (`checkedAt` < 24 h) werden im Cron-Lauf übersprungen und nur sporadisch oder bei manuellem Admin-Run (`force: true`) erneut geprüft. Jeder Lauf loggt die Anzahl der API-Requests und seine Dauer.
+- `prevSeasonActivity` + `prevSeasonKey`: Komplettes Backup der Activity der **vorherigen** Season (inkl. Status), geschrieben vom Season-Snapshot (`lib/season.ts`, siehe unten). Die Anzeige im Member-Profil zeigt aktuelle und vorherige Season nebeneinander (Kills + Status).
+- Die Mitgliederliste zeigt die gw2mists-Spalte (Kills bei `ACTIVE`, sonst Status/-); die Synchronisation läuft nur für Member mit `status = ACTIVE`, im Cron gekoppelt an das Roster-Sync-Intervall und höchstens stündlich, manuell über den Admin-Button „GW2Mists Aktivität prüfen“.
+
+### 5. Settings & Users
+- `settings/system`: `allianceName`, `logoUrl`, `colorPrimary`/`colorAccent`/`colorBg`, `apiSyncInterval` (Mindest-Abstand Roster-Sync in Minuten), `editableAllianceRanks`, `lastSync`, `lastGw2MistsSync`.
+- `users`: Web-Accounts (NextAuth). `role` (u.a. `ADMIN`, `ALLIANCE_LEADER`, `GUILD_LEADER`, `WEB_MEMBER`, `NEW_USER` für frisch per OAuth angelegte Accounts), `memberId` (Verknüpfung zum Member), `managedGuildIds`, `discordId`, `lastLoginAt`, für Credentials-Accounts `passwordHash` (bcrypt), `failedLoginAttempts`/`lockoutUntil`.
+- `roles`: Manuelle Rollen, die Gildenleitern an Membern zugewiesen werden können.
 
 ---
 
@@ -65,7 +79,8 @@ Die Synchronisation (`lib/gw2api.ts`) wird regelmäßig vom Google Cloud Schedul
 2. **Rename Heuristik**: Die App prüft, ob ein Mitglied in der API auftaucht, das es in der DB nicht gibt. Ist gleichzeitig ein altes Mitglied in der DB (das in der API fehlt) mit dem exakt **selben Beitrittsdatum** versehen, wird das alte Profil nahtlos auf den neuen Namen umgeschrieben (`RENAME`-Event).
 3. **Abgleich (Diffing)**: API-Daten werden mit Firestore abgeglichen (Ränge, Einladungen, WvW-Status). Fehlende Spieler werden als `INACTIVE_LEFT` markiert.
 4. **Historisierung**: Jede Änderung wird als Dokument in der `history` Sub-Collection gespeichert.
-5. **Backup-Check**: Am Ende des Syncs prüft die Route das Admin-Panel-Intervall und stößt bei Bedarf vollautomatisch das Google Drive Datenbank-Backup an.
+5. **Season-Snapshot**: Vor dem GW2Mists-Sync prüft die Route bei jedem Aufruf den WvW-Lockout (`/v2/wvw/timers/lockout`, Feld `eu`). Der Lockout-Zeitstempel ist die Deadline für den Spieler-Teamwechsel; der Season-Start ist der erste Freitag 18:00 UTC danach. Innerhalb von 2 h vor diesem Zeitpunkt wird die aktuelle `gw2mistsActivity` aller Member als `prevSeasonActivity` gesichert (`prevSeasonKey` verhindert Doppel-Snapshots). Zusätzliche optionale Freitag-Trigger um 18:45/19:45 Uhr (Europe/Berlin) und ein manueller Admin-Button („Vor-Season speichern“, nur innerhalb von 24 h vor dem Start) sind in `docs/DEPLOYMENT.md` beschrieben.
+6. **GW2Mists-Sync**: Anschließend (höchstens stündlich, über `lastGw2MistsSync` in `settings/system` gated) wird die WvW-Aktivität über die gw2mists-API synchronisiert — siehe Datenmodell, Abschnitt 4 (inkl. `NO_DATA`-Throttle). Im Admin-Bereich kann derselbe Sync manuell für alle Member erzwungen werden.
 
 ---
 

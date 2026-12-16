@@ -7,11 +7,11 @@ Dieses Dokument beschreibt die Konfiguration von Firebase Firestore für den GW2
 Die Anwendung nutzt **Firebase Firestore** als primäre Datenbank. Ein lokales Docker-Setup wird nicht mehr verwendet (die alten Dateien sind unter `docker/` archiviert); Build-Verifikation erfolgt über GitHub Actions, Produktion läuft auf Firebase App Hosting. Die **Firebase Emulator Suite** kann bei Bedarf weiterhin lokal oder in CI genutzt werden, um keine Kosten zu verursachen und offline arbeiten zu können.
 
 ### Daten-Modell (Firestore)
-- `settings/system`: Globale Allianz-Einstellungen (Farben, Name, Logo).
-- `guilds/{guildId}`: Informationen über synchronisierte Gilden.
-- `members/{memberId}`: Mitglieder-Daten inklusive eines Sub-Collections `history`.
+- `settings/system`: Globale Allianz-Einstellungen (`allianceName`, `logoUrl`, `colorPrimary`/`colorAccent`/`colorBg`, `apiSyncInterval`, `editableAllianceRanks`, `lastSync`, `lastGw2MistsSync`).
+- `guilds/{guildId}`: Informationen über synchronisierte Gilden (`name`, `tag`, `leaderToken`, `isAllianceGuild`, `isManual`).
+- `members/{memberId}`: Mitglieder-Daten inklusive Sub-Collection `history`. Status-Werte: `ACTIVE`, `INACTIVE_LEFT`, `INACTIVE_KICKED`. GW2Mists-Felder: `gw2mistsActivity` (`status`/`kills`/`matchedStat`/`matchedValue`/`checkedAt` der aktuellen Season), `prevSeasonActivity` + `prevSeasonKey` (Backup der Vor-Season, werden beim Season-Rollover geschrieben) – Details in `docs/TECHNICAL.md`.
 - `members/{memberId}/history/{eventId}`: Historie von Rangänderungen, Beitritten etc.
-- `users/{userId}`: Web-Benutzer (Admins, Leiter) mit Verknüpfung zu GW2-Mitgliedern.
+- `users/{userId}`: Web-Benutzer (Admins, Leiter) mit Verknüpfung zu GW2-Mitgliedern (`memberId`, `role`, `discordId`, `lastLoginAt`, `managedGuildIds`).
 - `roles/{roleId}`: Manuelle Rollendefinitionen.
 
 ---

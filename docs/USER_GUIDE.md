@@ -21,7 +21,18 @@ In the "Members" area, you can search for individual accounts specifically.
 - **Search**: Filter by account name, guild, or ingame rank.
 - **Details**: Clicking on "Details" opens the player profile.
 - **Role Assignment**: (Admins/Guild Leaders only) Assign manual roles to players, which are displayed in addition to the ingame status.
-- **Notes/Comments**: Store internal information about players. These notes are only visible to you and the alliance leadership.
+- **Notes/Comments**: Store internal information about players. These notes are only visible to users who manage that player's guild(s) and to the alliance leadership — not to other sub-guilds.
+
+---
+
+## ⚔️ WvW Activity (GW2Mists)
+
+The member list has a **GW2Mists Activity** column based on data from gw2mists.com, and each member profile shows a **WvW Season** section with two tiles:
+
+- **Current Season**: kills and status (`Active` / `Inactive` / `No data`) for the running season.
+- **Previous Season**: the same values, automatically saved at the season rollover (Friday 18:00 UTC after the WvW lockout).
+
+Players who are not registered/visible on gw2mists show as `No data` — this does not necessarily mean they were inactive in game. The data is refreshed automatically in the background; guild leaders/admins can also trigger a fresh check manually via the guild management ("GW2Mists Activity check" button). A "Save previous season" button (admins only) exists as a safety net right before a season start.
 
 ---
 
@@ -63,7 +74,7 @@ For technical problems, please contact your system administrator. Roster synchro
 Willkommen beim **GW2 Alliance Manager**! Diese Dokumentation unterstützt Sie bei der Verwaltung Ihrer Gildenmitglieder und dem Verständnis der Dashboard-Funktionen.
 
 ## 📊 Dashboard-Übersicht
-Nach der Anmeldung über Discord oder Google öffnet sich das Dashboard. Es bietet einen schnellen Überblick über die gesamte Allianz:
+Nach der Anmeldung über Discord, Google oder E-Mail öffnet sich das Dashboard. Es bietet einen schnellen Überblick über die gesamte Allianz:
 
 1. **Aktive Spieler**: Die Gesamtanzahl der Spieler, die derzeit in Ihrer Allianz registriert sind.
 2. **Sub-Gilden**: Die Anzahl der Kampfgilden, die mit der Allianz verknüpft sind.
@@ -79,7 +90,18 @@ Im Bereich "Mitglieder" können Sie gezielt nach einzelnen Accounts suchen.
 - **Suche**: Filtern Sie nach Account-Name, Gilde oder Ingame-Rang.
 - **Details**: Ein Klick auf "Details" öffnet das Spieler-Profil.
 - **Rollen-Zuweisung**: (Nur Admins/Gildenleiter) Weisen Sie Spielern manuelle Rollen zu, die zusätzlich zum Ingame-Status angezeigt werden.
-- **Notizen/Kommentare**: Hinterlegen Sie interne Informationen zu Spielern. Diese Notizen sind nur für Sie und die Allianzleitung sichtbar.
+- **Notizen/Kommentare**: Hinterlegen Sie interne Informationen zu Spielern. Diese Notizen sind nur für Nutzer sichtbar, die die Gilde(n) dieses Spielers verwalten, sowie für die Allianzleitung — nicht für andere Subgilden.
+
+---
+
+## ⚔️ WvW-Aktivität (GW2Mists)
+
+Die Mitgliederliste hat eine Spalte **GW2Mists Aktivität** auf Basis von Daten von gw2mists.com, und jedes Mitgliederprofil zeigt einen Abschnitt **WvW-Season** mit zwei Kacheln:
+
+- **Aktuelle Season**: Kills und Status (`Aktiv` / `Inaktiv` / `Keine Daten`) der laufenden Season.
+- **Vorherige Season**: dieselben Werte, automatisch beim Season-Wechsel gesichert (Freitag 18:00 UTC nach dem WvW-Lockout).
+
+Spieler, die bei gw2mists nicht registriert/sichtbar sind, erscheinen als `Keine Daten` — das bedeutet nicht zwingend, dass sie ingame inaktiv waren. Die Daten werden automatisch im Hintergrund aktualisiert; Gildenleiter/Admins können die Prüfung auch manuell über die Gildenverwaltung anstoßen (Button „GW2Mists Aktivität prüfen“). Für den Season-Start gibt es zusätzlich einen Admin-Button „Vor-Season speichern“ als Sicherheitsnetz.
 
 ---
 
