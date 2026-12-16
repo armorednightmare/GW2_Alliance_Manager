@@ -51,6 +51,9 @@ const WEEKLY_ENDPOINT = "https://api.gw2mists.com/leaderboard/player/v4";
 const MAX_PER_PAGE = 100;
 const EU_REGION = 2;
 
+/** Stats, die auch im regulären (stündlichen) Lauf geprüft werden. */
+const TOP_FALLBACK_STATS: Gw2MistsStat[] = ["wvwRank", "capturedTargets", "defendedTargets"];
+
 const FALLBACK_STATS: Gw2MistsStat[] = [
   "wvwRank",
   "capturedTargets",
@@ -212,58 +215,81 @@ async function loadLeaderboardStatMap(
   return map;
 }
 
+type FallbackCandidate = { id: string; accountName: string; fullDue?: boolean };
+
 /**
  * Runs incremental fallback checks (> 0) for accounts that had 0 kills.
  * Marks accounts with any stat > 0 as ACTIVE and returns those still inactive.
  */
+
 async function evaluateFallbackStats(
   endpoint: string,
   label: string,
   runId: string,
-  candidates: Array<{ id: string; accountName: string }>,
+  candidates: FallbackCandidate[],
   region: number,
   checkedAt: string,
   results: Map<string, Gw2MistsActivity>
-): Promise<Array<{ id: string; accountName: string }>> {
-  let remaining = [...candidates];
+): Promise<FallbackCandidate[]> {
+  async function runStats(
+    stats: Gw2MistsStat[],
+    subset: FallbackCandidate[]
+  ): Promise<FallbackCandidate[]> {
+    let remaining = [...subset];
 
-  for (const stat of FALLBACK_STATS) {
-    if (remaining.length === 0) break;
-    const useBulk = remaining.length > 35;
-    const current = remaining;
+    for (const stat of stats) {
+      if (remaining.length === 0) break;
+      const useBulk = remaining.length > 35;
+      const current = remaining;
 
-    remaining = await withJob(`cron/gw2mists-${label}-fallback/${stat}`, runId, async () => {
-      const bulkMap = useBulk ? await loadLeaderboardStatMap(endpoint, stat, region) : undefined;
+      remaining = await withJob(`cron/gw2mists-${label}-fallback/${stat}`, runId, async () => {
+        const bulkMap = useBulk ? await loadLeaderboardStatMap(endpoint, stat, region) : undefined;
 
-      const rows = bulkMap
-        ? current.map((m) => bulkMap.get(m.accountName.toLowerCase()) ?? null)
-        : await mapWithConcurrency(current, 5, async (m) => {
-            await sleep(40);
-            return fetchSinglePlayer(endpoint, stat, m.accountName, region);
-          });
+        const rows = bulkMap
+          ? current.map((m) => bulkMap.get(m.accountName.toLowerCase()) ?? null)
+          : await mapWithConcurrency(current, 5, async (m) => {
+              await sleep(40);
+              return fetchSinglePlayer(endpoint, stat, m.accountName, region);
+            });
 
-      const next: Array<{ id: string; accountName: string }> = [];
-      for (let idx = 0; idx < current.length; idx++) {
-        const m = current[idx];
-        const row = rows[idx];
-        const val = Number(row?.[stat] ?? 0);
-        if (val > 0) {
-          results.set(m.id, {
-            status: "ACTIVE",
-            kills: 0,
-            matchedStat: stat,
-            matchedValue: val,
-            checkedAt,
-          });
-        } else {
-          next.push(m);
+        const next: FallbackCandidate[] = [];
+        for (let idx = 0; idx < current.length; idx++) {
+          const m = current[idx];
+          const row = rows[idx];
+          const val = Number(row?.[stat] ?? 0);
+          if (val > 0) {
+            results.set(m.id, {
+              status: "ACTIVE",
+              kills: 0,
+              matchedStat: stat,
+              matchedValue: val,
+              checkedAt,
+            });
+          } else {
+            next.push(m);
+          }
         }
-      }
-      return next;
-    }, { candidates: current.length, bulk: useBulk });
+        return next;
+      }, { candidates: current.length, bulk: useBulk });
+    }
+
+    return remaining;
   }
 
-  return remaining;
+  // Phase 1: Top-Stats für alle Kandidaten (auch im regulären Stundenlauf).
+  const afterTop = await runStats(TOP_FALLBACK_STATS, candidates);
+
+  // Phase 2: Restliche Stats nur für Kandidaten mit heute fälligem Vollcheck
+  // (erster Lauf des Tages / fälliger NO_DATA-Re-Check / manueller Run).
+  const dueRemaining = afterTop.filter((m) => m.fullDue);
+  if (dueRemaining.length === 0) return afterTop;
+
+  const afterRest = await runStats(
+    FALLBACK_STATS.filter((s) => !TOP_FALLBACK_STATS.includes(s)),
+    dueRemaining
+  );
+
+  return [...afterTop.filter((m) => !m.fullDue), ...afterRest];
 }
 
 /**
@@ -274,7 +300,7 @@ async function evaluateEndpoint(
   endpoint: string,
   label: string,
   runId: string,
-  members: Array<{ id: string; accountName: string }>,
+  members: FallbackCandidate[],
   region: number,
   checkedAt: string,
   results: Map<string, Gw2MistsActivity>
@@ -350,6 +376,9 @@ async function evaluateEndpoint(
  * 3. Members with a fresh NO_DATA result (checked < 24 h ago, not found on gw2mists)
  *    are skipped in normal cron runs and only re-checked sporadically or on manual runs.
  *    Players found with 0 kills always run through the fallback stats.
+ * 4. Fallback stats: regular hourly runs only check the top-3 stats; the full
+ *    suite runs once per UTC day per member (first run of the day, due
+ *    NO_DATA re-check, first-ever check) and on manual force runs.
  */
 export async function syncGw2MistsActivity(
   region = EU_REGION,
@@ -376,12 +405,29 @@ export async function syncGw2MistsActivity(
     return logs;
   }
 
-  const toCheck = force
+  // Vollcheck (alle Fallback-Stats) heute fällig? Kein neues Feld nötig:
+  // erster Lauf eines neuen UTC-Tages (Vorher-CheckedAt von gestern),
+  // Erstprüfung ohne Bestandsdaten, fälliger NO_DATA-Re-Check oder Force.
+  const todayUtc = checkedAt.slice(0, 10);
+  const isFullDue = (m: (typeof members)[number]): boolean => {
+    if (force) return true;
+    const checkedMs = parseCheckedAt(m.gw2mistsActivity?.checkedAt);
+    if (checkedMs === null) return true;
+    if (new Date(checkedMs).toISOString().slice(0, 10) < todayUtc) return true;
+    return m.gw2mistsActivity?.status === "NO_DATA" && startedAt - checkedMs >= NO_DATA_RECHECK_MS;
+  };
+
+  const checkedMembers = force
     ? members
     : members.filter((m) => !isFreshNoData(m.gw2mistsActivity, startedAt));
+  const toCheck = checkedMembers.map((m) => ({ ...m, fullDue: isFullDue(m) }));
   const skippedNoData = members.length - toCheck.length;
+  const fullDueCount = toCheck.filter((m) => m.fullDue).length;
 
   logs.push(`Prüfe GW2Mists Aktivität für ${toCheck.length} aktive Mitglieder...`);
+  logs.push(
+    `Fallback-Modus: Vollcheck (13 Stats) heute für ${fullDueCount} Spieler, regulär nur Top-3 für ${toCheck.length - fullDueCount}.`
+  );
   if (skippedNoData > 0) {
     logs.push(
       `${skippedNoData} Spieler mit frischem NO_DATA übersprungen (Re-Check alle 24 h; manueller Run prüft alle).`
