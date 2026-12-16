@@ -53,8 +53,8 @@ Da Firebase App Hosting eine Serverless-Umgebung ist, laufen hier keine Hintergr
 
 ### Wie das Sync-Intervall in der App funktioniert
 Obwohl der Cloud Scheduler **alle 10 Minuten** anklopft, bestimmen Sie im **Admin Panel** der Web-App, wie oft der Sync *wirklich* ausgeführt werden soll!
-- Wenn Sie im Admin Panel z.B. **"Alle 2 Stunden"** eingestellt haben, bricht der Aufruf einfach ab (und spart Ressourcen), bis die 2 Stunden erreicht sind.
-- Auch die **Automatischen Backups** (Google Drive) hängen an diesem Endpunkt. Das heißt, Sie brauchen keinen separaten Job für Backups!
+- Wenn Sie im Admin Panel z.B. **"Alle 2 Stunden"** eingestellt haben, gilt das nur für den **Roster-Sync**; der Aufruf prüft trotzdem kurz Season-Status und GW2Mists-Stunde.
+- Der **GW2Mists-Sync** ist davon entkoppelt und läuft zur **vollen Stunde**: Beim ersten Scheduler-Ping der neuen UTC-Stunde (HH:00) wird synchronisiert, in den weiteren Pings derselben Stunde übersprungen (Gate über `lastGw2MistsHour` in `settings/system`). Voraussetzung ist, dass der Scheduler-Job oben tatsächlich alle 10 Minuten (`*/10`, inkl. Minute 00) läuft — bitte in der Cloud-Console einmal gegenprüfen. Ein manueller Lauf über das Admin Panel umgeht das Stunden-Gate.
 
 ### Season-Wechsel (Vor-Season sichern)
 Bei jedem Aufruf prüft die Route zusätzlich den WvW-Lockout (`/v2/wvw/timers/lockout`, Feld `eu`) und leitet daraus den Season-Start ab (erster Freitag 18:00 UTC nach dem Lockout). Innerhalb von 2 h vor diesem Zeitpunkt sichert sie die aktuelle GW2Mists-Aktivität automatisch als `prevSeasonActivity` an jedem Member — der reguläre `*/10`-Job oben genügt dafür. Optional können zusätzlich zwei Jobs mit Zeitzone `Europe/Berlin` auf denselben Endpunkt konfiguriert werden (Freitag 18:45 Uhr für Winterzeit und Freitag 19:45 Uhr für Sommerzeit), als zusätzliche Absicherung; ein Doppel-Snapshot wird per Season-Key verhindert.

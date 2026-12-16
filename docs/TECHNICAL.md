@@ -53,7 +53,7 @@ Die WvW-Aktivität wird nicht als eigene Collection, sondern als Feld am Member 
 - `members/{id}/gw2mistsHistory/{yyyy-mm-ddTHH}`: Stunden-Snapshots der Activity (UTC-Stunde aus `checkedAt`), rollierend 7 Tage — beim Schreiben wird der Slot von vor 168 Stunden gleich mitgelöscht (kein separater Prune-Scan, keine Extra-Reads). Wird nur im Mitgliederprofil geladen (Kills-Diagramm der letzten 7 Tage, max. 168 Docs/Profilaufruf).
 
 ### 5. Settings & Users
-- `settings/system`: `allianceName`, `logoUrl`, `colorPrimary`/`colorAccent`/`colorBg`, `apiSyncInterval` (Mindest-Abstand Roster-Sync in Minuten), `editableAllianceRanks`, `lastSync`, `lastGw2MistsSync`.
+- `settings/system`: `allianceName`, `logoUrl`, `colorPrimary`/`colorAccent`/`colorBg`, `apiSyncInterval` (Mindest-Abstand Roster-Sync in Minuten), `editableAllianceRanks`, `lastSync`, `lastGw2MistsSync`, `lastGw2MistsHour` (UTC-Stunden-Bucket des letzten erfolgreichen GW2Mists-Laufs).
 - `users`: Web-Accounts (NextAuth). `role` (u.a. `ADMIN`, `ALLIANCE_LEADER`, `GUILD_LEADER`, `WEB_MEMBER`, `NEW_USER` für frisch per OAuth angelegte Accounts), `memberId` (Verknüpfung zum Member), `managedGuildIds`, `discordId`, `lastLoginAt`, für Credentials-Accounts `passwordHash` (bcrypt), `failedLoginAttempts`/`lockoutUntil`.
 - `roles`: Manuelle Rollen, die Gildenleitern an Membern zugewiesen werden können.
 
@@ -81,7 +81,7 @@ Die Synchronisation (`lib/gw2api.ts`) wird regelmäßig vom Google Cloud Schedul
 3. **Abgleich (Diffing)**: API-Daten werden mit Firestore abgeglichen (Ränge, Einladungen, WvW-Status). Fehlende Spieler werden als `INACTIVE_LEFT` markiert.
 4. **Historisierung**: Jede Änderung wird als Dokument in der `history` Sub-Collection gespeichert.
 5. **Season-Snapshot**: Vor dem GW2Mists-Sync prüft die Route bei jedem Aufruf den WvW-Lockout (`/v2/wvw/timers/lockout`, Feld `eu`). Der Lockout-Zeitstempel ist die Deadline für den Spieler-Teamwechsel; der Season-Start ist der erste Freitag 18:00 UTC danach. Innerhalb von 2 h vor diesem Zeitpunkt wird die aktuelle `gw2mistsActivity` aller Member als `prevSeasonActivity` gesichert (`prevSeasonKey` verhindert Doppel-Snapshots). Zusätzliche optionale Freitag-Trigger um 18:45/19:45 Uhr (Europe/Berlin) und ein manueller Admin-Button („Vor-Season speichern“, nur innerhalb von 24 h vor dem Start) sind in `docs/DEPLOYMENT.md` beschrieben.
-6. **GW2Mists-Sync**: Anschließend (höchstens stündlich, über `lastGw2MistsSync` in `settings/system` gated) wird die WvW-Aktivität über die gw2mists-API synchronisiert — siehe Datenmodell, Abschnitt 4 (inkl. `NO_DATA`-Throttle). Im Admin-Bereich kann derselbe Sync manuell für alle Member erzwungen werden.
+6. **GW2Mists-Sync**: Unabhängig vom Roster-Intervall zur **vollen Stunde**: Ein Stunden-Bucket-Gate (`lastGw2MistsHour` in `settings/system`, gesetzt erst nach erfolgreichem Persist) lässt den Sync beim ersten Scheduler-Ping der neuen UTC-Stunde laufen und überspringt ihn in allen weiteren Pings derselben Stunde — so bleibt der Verlaufstakt stabil bei HH:00, auch wenn sich der Roster-Takt verschiebt. Details siehe Datenmodell, Abschnitt 4 (inkl. `NO_DATA`-Throttle). Im Admin-Bereich kann derselbe Sync manuell für alle Member erzwungen werden.
 
 ---
 

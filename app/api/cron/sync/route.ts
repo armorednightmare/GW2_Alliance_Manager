@@ -80,22 +80,24 @@ export async function GET(request: Request) {
       const rosterLogs = await withJob("cron/roster-sync", runId, () => syncAllGuildRosters({ runId }));
       logs.push(...rosterLogs);
       await db.collection("settings").doc("system").set({ lastSync: new Date() }, { merge: true });
+    }
 
-      const lastGw2MistsDate = settings?.lastGw2MistsSync?.toDate ? settings.lastGw2MistsSync.toDate() : null;
-      const shouldSyncMists = !lastGw2MistsDate || (Date.now() - lastGw2MistsDate.getTime()) >= 60 * 60 * 1000;
-      if (shouldSyncMists) {
-        try {
-          const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
-          const mistsLogs = await withJob("cron/gw2mists-sync", runId, () =>
-            syncGw2MistsActivity(undefined, { runId })
-          );
-          logs.push(...mistsLogs);
-        } catch (mistsErr: any) {
-          console.error("GW2Mists Cron Sync Error:", mistsErr.message);
-          logs.push(`[cron/gw2mists-sync] GW2Mists Sync Fehler: ${mistsErr.message}`);
-        }
-      }
-      
+    // GW2Mists-Sync entkoppelt vom Roster-Intervall: Das Stunden-Bucket-Gate
+    // in syncGw2MistsActivity sorgt dafür, dass der Sync zur vollen Stunde
+    // (erster Scheduler-Ping von HH:00) läuft und danach in dieser Stunde
+    // übersprungen wird. Der Season-Check oben lief bereits vor diesem Block.
+    try {
+      const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
+      const mistsLogs = await withJob("cron/gw2mists-sync", runId, () =>
+        syncGw2MistsActivity(undefined, { runId })
+      );
+      logs.push(...mistsLogs);
+    } catch (mistsErr: any) {
+      console.error("GW2Mists Cron Sync Error:", mistsErr.message);
+      logs.push(`[cron/gw2mists-sync] GW2Mists Sync Fehler: ${mistsErr.message}`);
+    }
+
+    if (shouldSync) {
       const { revalidateTag } = await import("next/cache");
       revalidateTag("members");
     }

@@ -379,6 +379,10 @@ async function evaluateEndpoint(
  * 4. Fallback stats: regular hourly runs only check the top-3 stats; the full
  *    suite runs once per UTC day per member (first run of the day, due
  *    NO_DATA re-check, first-ever check) and on manual force runs.
+ * 5. Full-hour cadence: a run executes at most once per UTC hour bucket
+ *    (lastGw2MistsHour in settings/system), so the first scheduler ping at
+ *    HH:00 performs the sync regardless of the roster interval. Manual
+ *    force runs bypass the bucket gate.
  */
 export async function syncGw2MistsActivity(
   region = EU_REGION,
@@ -390,6 +394,17 @@ export async function syncGw2MistsActivity(
   const checkedAt = new Date().toISOString();
   const force = options.force ?? false;
   const runId = options.runId ?? createJobRunId();
+  const hourBucket = checkedAt.slice(0, 13); // YYYY-MM-DDTHH (UTC) – HH:00 ist in UTC/CET/CEST derselbe Zeitpunkt
+
+  // Full-hour bucket gate: höchstens ein erfolgreicher Lauf pro UTC-Stunde.
+  // Wird erst im Persist-Schritt gesetzt, ein Fehlschlag erlaubt Retry in derselben Stunde.
+  if (!force) {
+    const settingsDoc = await db.collection("settings").doc("system").get();
+    if (settingsDoc.exists && settingsDoc.data()?.lastGw2MistsHour === hourBucket) {
+      logs.push(`GW2Mists-Lauf für Stunde ${hourBucket} bereits erledigt – übersprungen.`);
+      return logs;
+    }
+  }
 
   const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").get();
   const members = membersSnap.docs
@@ -478,7 +493,7 @@ export async function syncGw2MistsActivity(
     }
 
     await db.collection("settings").doc("system").set(
-      { lastGw2MistsSync: new Date() },
+      { lastGw2MistsSync: new Date(), lastGw2MistsHour: hourBucket },
       { merge: true }
     );
   }, { entries: entries.length });
