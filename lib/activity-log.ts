@@ -34,6 +34,10 @@ export function logUserActivity(entry: UserActivityLogEntry): void {
     for (const [key, value] of fields) {
       if (value) payload[key] = String(value);
     }
+    // Lesbare Nachricht für die Log-Übersicht (jsonPayload.message) + Severity.
+    const who = payload.name || payload.email || payload.userId || "unknown user";
+    payload.message = `[${entry.event}] ${who}${payload.provider ? ` via ${payload.provider}` : ""}${payload.role ? ` (${payload.role})` : ""}`;
+    payload.severity = "INFO";
     console.log(JSON.stringify(payload));
   } catch {
     // Logging ist Best-Effort und darf den Login nie brechen.

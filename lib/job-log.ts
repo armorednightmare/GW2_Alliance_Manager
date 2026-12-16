@@ -51,7 +51,19 @@ export function logJobEvent(entry: JobLogEntry): void {
       if (key === "job" || key === "phase" || key === "runId" || key === "elapsedMs" || key === "error") continue;
       if (value !== undefined) payload[key] = value;
     }
-    console.log(JSON.stringify(payload));
+    // Human-readable message: Cloud Logging zeigt jsonPayload.message als
+    // Nachricht in der Übersicht (ohne dieses Feld steht dort "(-)").
+    const elapsedPart = entry.elapsedMs !== undefined ? ` in ${Math.round(entry.elapsedMs)}ms` : "";
+    const errorPart = entry.error !== undefined ? `: ${errorMessage(entry.error)}` : "";
+    payload.message = `[${entry.job}] ${entry.phase}${elapsedPart}${errorPart}`;
+    // Severity steuert den Log-Level-Filter in Cloud Logging: Fehler müssen
+    // als ERROR erscheinen, sonst fallen sie aus ">= ERROR"-Ansichten heraus.
+    payload.severity = entry.phase === "error" ? "ERROR" : "INFO";
+    if (entry.phase === "error") {
+      console.error(JSON.stringify(payload));
+    } else {
+      console.log(JSON.stringify(payload));
+    }
   } catch {
     // Best effort – Logging darf Jobs nie brechen.
   }
