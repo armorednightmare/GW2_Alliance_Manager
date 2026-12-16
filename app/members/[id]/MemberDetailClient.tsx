@@ -1,5 +1,5 @@
 "use client";
-import React from "react";
+import React, { useState } from "react";
 import { useLanguage } from "../../components/LanguageContext";
 import DateDisplay from "../../components/DateDisplay";
 import Link from "next/link";
@@ -53,7 +53,32 @@ function SeasonActivityTile({ title, activity, emptyText, isPrevious, t }: any) 
   );
 }
 
+function niceTicks(min: number, max: number, targetCount = 4) {
+  let lo = min;
+  let hi = max;
+  if (hi <= lo) {
+    lo = Math.max(0, lo - 1);
+    hi += 1;
+  }
+  const span = hi - lo;
+  const rawStep = span / targetCount;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
+  const normalized = rawStep / magnitude;
+  const niceNorm = normalized < 1.5 ? 1 : normalized < 3.5 ? 2 : normalized < 7.5 ? 5 : 10;
+  const step = Math.max(1, niceNorm * magnitude); // Kills sind immer ganzzahlig
+  const domainMin = Math.floor(lo / step) * step;
+  const domainMax = Math.ceil(hi / step) * step;
+  const ticks: number[] = [];
+  for (let v = domainMin; v <= domainMax + step * 0.0001; v += step) {
+    ticks.push(Math.round(v));
+  }
+  return { ticks, domainMin, domainMax };
+}
+
 function KillsHistoryChart({ points, t, lang }: any) {
+  const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
+  const [autoScale, setAutoScale] = useState(true);
+
   const numeric = (points || []).filter((p: any) => typeof p.kills === "number");
 
   if (numeric.length < 2) {
@@ -65,49 +90,124 @@ function KillsHistoryChart({ points, t, lang }: any) {
   }
 
   const locale = lang === "en" ? "en-US" : "de-DE";
+  const allTimes = numeric.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
+  const latestTime = Math.max(...allTimes);
+  const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
+  const visible = numeric.filter((p: any) => new Date(p.ts || p.checkedAt).getTime() >= cutoff);
+
+  const controls = (
+    <div className="season-chart-controls">
+      <div className="season-chart-ranges" role="group" aria-label={t("killsHistory")}>
+        {([24, 72, 168] as const).map((h) => (
+          <button
+            key={h}
+            type="button"
+            className={rangeHours === h ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+            onClick={() => setRangeHours(h)}
+            aria-pressed={rangeHours === h}
+          >
+            {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className={autoScale ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+        onClick={() => setAutoScale((v) => !v)}
+        aria-pressed={autoScale}
+      >
+        {t("chartAutoScale")}
+      </button>
+    </div>
+  );
+
+  if (visible.length < 2) {
+    return (
+      <div className="season-chart">
+        {controls}
+        <p className="season-empty" style={{ margin: 0 }}>{t("killsHistoryEmpty")}</p>
+      </div>
+    );
+  }
+
   const W = 600;
-  const H = 180;
-  const PAD = { l: 38, r: 12, t: 12, b: 28 };
-  const times = numeric.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
+  const H = 190;
+  const PAD = { l: 44, r: 12, t: 12, b: 30 };
+  const times = visible.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
   const minT = Math.min(...times);
   const maxT = Math.max(...times);
-  const maxKills = Math.max(...numeric.map((p: any) => p.kills), 1);
+  const values = visible.map((p: any) => Number(p.kills));
+  const dataMin = Math.min(...values);
+  const dataMax = Math.max(...values);
+
+  // Y-Domain: absolut ab 0 oder auto-skaliert mit Padding um den Datenbereich.
+  let rawMin = 0;
+  let rawMax = Math.max(dataMax, 1);
+  if (autoScale) {
+    const pad = Math.max((dataMax - dataMin) * 0.25, dataMax * 0.02, 1);
+    rawMin = Math.max(0, dataMin - pad);
+    rawMax = dataMax + pad;
+  }
+  const { ticks, domainMin, domainMax } = niceTicks(rawMin, rawMax, 4);
 
   const x = (time: number) =>
     minT === maxT ? PAD.l + (W - PAD.l - PAD.r) / 2 : PAD.l + ((time - minT) / (maxT - minT)) * (W - PAD.l - PAD.r);
-  const y = (kills: number) => PAD.t + (1 - kills / maxKills) * (H - PAD.t - PAD.b);
+  const y = (kills: number) =>
+    PAD.t + (1 - (kills - domainMin) / Math.max(domainMax - domainMin, 1)) * (H - PAD.t - PAD.b);
 
   // Line segments break on gaps > 2h (e.g. skipped NO_DATA hours).
   let path = "";
   let prevTime: number | null = null;
-  numeric.forEach((p: any, i: number) => {
+  visible.forEach((p: any, i: number) => {
     const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
-    path += `${cmd}${x(times[i]).toFixed(1)},${y(p.kills).toFixed(1)} `;
+    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.kills)).toFixed(1)} `;
     prevTime = times[i];
   });
 
-  const dateFmt = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
+  const tickFractions = [0, 0.25, 0.5, 0.75, 1];
+  const xTickTimes = tickFractions.map((f) => minT + f * (maxT - minT));
+  // Format nach tatsächlicher Daten-Spanne (nicht nach gewähltem Fenster),
+  // damit bei frischen Daten (z. B. nur heute) nicht 5x dasselbe Datum steht.
+  const spanHours = (maxT - minT) / (60 * 60 * 1000);
+  const xTickFmt =
+    spanHours <= 36
+      ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+      : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
   const statusLabel = (status: string) =>
     status === "ACTIVE" ? t("mistsActive") : status === "INACTIVE" ? t("mistsInactive") : t("mistsNoData");
 
   return (
     <div className="season-chart">
+      {controls}
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("killsHistory")}>
-        <line className="season-chart-axis" x1={PAD.l} y1={y(0)} x2={W - PAD.r} y2={y(0)} />
-        <text className="season-chart-label" x={2} y={y(maxKills) + 4}>
-          {Number(maxKills).toLocaleString(locale)}
-        </text>
-        <text className="season-chart-label" x={2} y={y(0) + 4}>0</text>
+        {ticks.map((tick) => (
+          <g key={tick}>
+            <line className="season-chart-gridline" x1={PAD.l} y1={y(tick)} x2={W - PAD.r} y2={y(tick)} />
+            <text className="season-chart-label" x={PAD.l - 6} y={y(tick) + 4} textAnchor="end">
+              {Number(tick).toLocaleString(locale)}
+            </text>
+          </g>
+        ))}
+        <line className="season-chart-axis" x1={PAD.l} y1={y(domainMin)} x2={W - PAD.r} y2={y(domainMin)} />
         <path className="season-chart-line" d={path} />
-        {numeric.map((p: any, i: number) => (
-          <circle key={p.id || i} className="season-chart-point" cx={x(times[i])} cy={y(p.kills)} r={3}>
+        {visible.map((p: any, i: number) => (
+          <circle key={p.id || i} className="season-chart-point" cx={x(times[i])} cy={y(Number(p.kills))} r={3}>
             <title>
               {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.kills).toLocaleString(locale)} Kills (${statusLabel(p.status)})`}
             </title>
           </circle>
         ))}
-        <text className="season-chart-label" x={PAD.l} y={H - 8}>{dateFmt.format(minT)}</text>
-        <text className="season-chart-label" x={W - PAD.r} y={H - 8} textAnchor="end">{dateFmt.format(maxT)}</text>
+        {xTickTimes.map((tickTime, i) => (
+          <text
+            key={i}
+            className="season-chart-label"
+            x={x(tickTime)}
+            y={H - 8}
+            textAnchor={i === 0 ? "start" : i === xTickTimes.length - 1 ? "end" : "middle"}
+          >
+            {xTickFmt.format(tickTime)}
+          </text>
+        ))}
       </svg>
     </div>
   );

@@ -148,6 +148,10 @@ export const translations = {
     lastChecked: "Zuletzt geprüft",
     killsHistory: "Kills-Verlauf (letzte 7 Tage)",
     killsHistoryEmpty: "Noch keine Verlaufswerte für die letzten 7 Tage vorhanden.",
+    chartRange24h: "24h",
+    chartRange3d: "3 Tage",
+    chartRange7d: "7 Tage",
+    chartAutoScale: "Auto-Skala",
 
     // Admin
     adminTitle: "Administration",
@@ -339,6 +343,10 @@ export const translations = {
     lastChecked: "Last checked",
     killsHistory: "Kill history (last 7 days)",
     killsHistoryEmpty: "No history values for the last 7 days yet.",
+    chartRange24h: "24h",
+    chartRange3d: "3 days",
+    chartRange7d: "7 days",
+    chartAutoScale: "Auto scale",
 
     // Admin
     adminTitle: "Administration",

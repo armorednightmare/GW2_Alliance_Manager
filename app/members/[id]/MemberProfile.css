@@ -136,6 +136,48 @@
   font-family: inherit;
 }
 
+.season-chart-gridline {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+}
+
+.season-chart-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.season-chart-ranges {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.season-chart-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.8);
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.season-chart-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.season-chart-btn-active {
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+  color: #0b0c10;
+  font-weight: 700;
+}
+
 /* ─── Mobile ────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .member-profile-grid {
