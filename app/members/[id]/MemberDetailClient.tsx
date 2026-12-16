@@ -78,6 +78,7 @@ function niceTicks(min: number, max: number, targetCount = 4) {
 function KillsHistoryChart({ points, t, lang }: any) {
   const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
   const [autoScale, setAutoScale] = useState(true);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const numeric = (points || []).filter((p: any) => typeof p.kills === "number");
 
@@ -176,9 +177,25 @@ function KillsHistoryChart({ points, t, lang }: any) {
   const statusLabel = (status: string) =>
     status === "ACTIVE" ? t("mistsActive") : status === "INACTIVE" ? t("mistsInactive") : t("mistsNoData");
 
+  const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
+  const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;
+  const hoveredDelta =
+    hoveredIndex !== null && hoveredIndex > 0 && hoveredPoint
+      ? Number(hoveredPoint.kills) - Number(visible[hoveredIndex - 1].kills)
+      : null;
+  const hoveredTransform =
+    hoveredTime === null
+      ? undefined
+      : x(hoveredTime) < 80
+        ? "translate(-10%, -135%)"
+        : x(hoveredTime) > W - 80
+          ? "translate(-90%, -135%)"
+          : "translate(-50%, -135%)";
+
   return (
     <div className="season-chart">
       {controls}
+      <div className="season-chart-plot">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("killsHistory")}>
         {ticks.map((tick) => (
           <g key={tick}>
@@ -189,9 +206,24 @@ function KillsHistoryChart({ points, t, lang }: any) {
           </g>
         ))}
         <line className="season-chart-axis" x1={PAD.l} y1={y(domainMin)} x2={W - PAD.r} y2={y(domainMin)} />
+        {hoveredPoint && hoveredTime !== null && (
+          <line className="season-chart-hoverline" x1={x(hoveredTime)} y1={PAD.t} x2={x(hoveredTime)} y2={y(domainMin)} />
+        )}
         <path className="season-chart-line" d={path} />
         {visible.map((p: any, i: number) => (
-          <circle key={p.id || i} className="season-chart-point" cx={x(times[i])} cy={y(Number(p.kills))} r={3}>
+          <circle
+            key={p.id || i}
+            className={hoveredIndex === i ? "season-chart-point season-chart-point-active" : "season-chart-point"}
+            cx={x(times[i])}
+            cy={y(Number(p.kills))}
+            r={hoveredIndex === i ? 5 : 3}
+            tabIndex={0}
+            onMouseEnter={() => setHoveredIndex(i)}
+            onMouseLeave={() => setHoveredIndex(null)}
+            onFocus={() => setHoveredIndex(i)}
+            onBlur={() => setHoveredIndex(null)}
+            onClick={() => setHoveredIndex((cur) => (cur === i ? null : i))}
+          >
             <title>
               {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.kills).toLocaleString(locale)} Kills (${statusLabel(p.status)})`}
             </title>
@@ -209,6 +241,32 @@ function KillsHistoryChart({ points, t, lang }: any) {
           </text>
         ))}
       </svg>
+      {hoveredPoint && hoveredTime !== null && (
+        <div
+          className="season-chart-tooltip"
+          style={{
+            left: `${(x(hoveredTime) / W) * 100}%`,
+            top: `${(y(Number(hoveredPoint.kills)) / H) * 100}%`,
+            transform: hoveredTransform,
+          }}
+        >
+          <div>
+            <span className="season-chart-tooltip-kills">
+              {Number(hoveredPoint.kills).toLocaleString(locale)} Kills
+            </span>
+            {hoveredDelta !== null && (
+              <span style={{ opacity: 0.75 }}>
+                {" "}({hoveredDelta >= 0 ? "+" : ""}
+                {hoveredDelta.toLocaleString(locale)})
+              </span>
+            )}
+          </div>
+          <div style={{ opacity: 0.8 }}>
+            {new Date(hoveredTime).toLocaleString(locale)} · {statusLabel(hoveredPoint.status)}
+          </div>
+        </div>
+      )}
+      </div>
     </div>
   );
 }
