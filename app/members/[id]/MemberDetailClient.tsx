@@ -53,8 +53,69 @@ function SeasonActivityTile({ title, activity, emptyText, isPrevious, t }: any) 
   );
 }
 
+function KillsHistoryChart({ points, t, lang }: any) {
+  const numeric = (points || []).filter((p: any) => typeof p.kills === "number");
+
+  if (numeric.length < 2) {
+    return (
+      <div className="season-chart">
+        <p className="season-empty" style={{ margin: 0 }}>{t("killsHistoryEmpty")}</p>
+      </div>
+    );
+  }
+
+  const locale = lang === "en" ? "en-US" : "de-DE";
+  const W = 600;
+  const H = 180;
+  const PAD = { l: 38, r: 12, t: 12, b: 28 };
+  const times = numeric.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
+  const minT = Math.min(...times);
+  const maxT = Math.max(...times);
+  const maxKills = Math.max(...numeric.map((p: any) => p.kills), 1);
+
+  const x = (time: number) =>
+    minT === maxT ? PAD.l + (W - PAD.l - PAD.r) / 2 : PAD.l + ((time - minT) / (maxT - minT)) * (W - PAD.l - PAD.r);
+  const y = (kills: number) => PAD.t + (1 - kills / maxKills) * (H - PAD.t - PAD.b);
+
+  // Line segments break on gaps > 2h (e.g. skipped NO_DATA hours).
+  let path = "";
+  let prevTime: number | null = null;
+  numeric.forEach((p: any, i: number) => {
+    const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
+    path += `${cmd}${x(times[i]).toFixed(1)},${y(p.kills).toFixed(1)} `;
+    prevTime = times[i];
+  });
+
+  const dateFmt = new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
+  const statusLabel = (status: string) =>
+    status === "ACTIVE" ? t("mistsActive") : status === "INACTIVE" ? t("mistsInactive") : t("mistsNoData");
+
+  return (
+    <div className="season-chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("killsHistory")}>
+        <line className="season-chart-axis" x1={PAD.l} y1={y(0)} x2={W - PAD.r} y2={y(0)} />
+        <text className="season-chart-label" x={2} y={y(maxKills) + 4}>
+          {Number(maxKills).toLocaleString(locale)}
+        </text>
+        <text className="season-chart-label" x={2} y={y(0) + 4}>0</text>
+        <path className="season-chart-line" d={path} />
+        {numeric.map((p: any, i: number) => (
+          <circle key={p.id || i} className="season-chart-point" cx={x(times[i])} cy={y(p.kills)} r={3}>
+            <title>
+              {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.kills).toLocaleString(locale)} Kills (${statusLabel(p.status)})`}
+            </title>
+          </circle>
+        ))}
+        <text className="season-chart-label" x={PAD.l} y={H - 8}>{dateFmt.format(minT)}</text>
+        <text className="season-chart-label" x={W - PAD.r} y={H - 8} textAnchor="end">{dateFmt.format(maxT)}</text>
+      </svg>
+    </div>
+  );
+}
+
 export default function MemberDetailClient({
   sanitizedMember,
+  sanitizedGw2mistsHistory,
   sanitizedGuilds,
   sanitizedHistory,
   sanitizedRoles,
@@ -65,7 +126,7 @@ export default function MemberDetailClient({
   hasEditPerms,
   canEditComments
 }: any) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   return (
     <div>
@@ -95,6 +156,9 @@ export default function MemberDetailClient({
               t={t}
             />
           </div>
+
+          <h3 style={{ marginTop: '1.5rem' }}>{t("killsHistory")}</h3>
+          <KillsHistoryChart points={sanitizedGw2mistsHistory} t={t} lang={lang} />
 
           <h3 style={{ marginTop: '1.5rem' }}>{t("guildsAndRanks")}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>

@@ -91,6 +91,20 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
     }
   }
 
+  // GW2Mists hourly history (last 7 days) for the profile chart – loaded only
+  // after the visibility check above, and only on profile views (on demand).
+  const gw2mistsHistoryCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const gw2mistsHistorySnap = await memberDoc.ref
+    .collection("gw2mistsHistory")
+    .where("ts", ">=", gw2mistsHistoryCutoff)
+    .orderBy("ts", "asc")
+    .limit(168)
+    .select("ts", "status", "kills", "matchedStat", "matchedValue", "checkedAt")
+    .get();
+  const sanitizedGw2mistsHistory = sanitizeData(
+    gw2mistsHistorySnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+  );
+
   const manualRolesSnapshot = await db.collection("roles").orderBy("name", "asc").get();
   const manualRoles = manualRolesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
@@ -114,6 +128,7 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
   return (
     <MemberDetailClient
       sanitizedMember={sanitizedMember}
+      sanitizedGw2mistsHistory={sanitizedGw2mistsHistory}
       sanitizedGuilds={sanitizedGuilds}
       sanitizedHistory={sanitizedHistory}
       sanitizedRoles={sanitizedRoles}

@@ -46,10 +46,11 @@ Protokolliert Ereignisse pro Mitglied.
 Die WvW-Aktivität wird nicht als eigene Collection, sondern als Feld am Member gespeichert (`lib/gw2mists.ts`):
 - `gw2mistsActivity`: `{ status, kills, matchedStat, matchedValue, checkedAt }` der **aktuellen** Season.
   - `status`: `ACTIVE` (Season-Kills > 0 oder ein Fallback-Stat > 0), `INACTIVE` (Spieler auf gw2mists gefunden, aber 0 Kills und alle Fallbacks 0 → `kills: 0`) oder `NO_DATA` (in keinem Board gefunden → `kills: null`, z.B. nicht bei gw2mists registriert – kein separates Flag nötig).
-  - Fallback-Stats (nur für gefundene Spieler mit `kills=0`): u.a. `wvwRank`, `capturedTargets`, `defendedTargets` (13 Stats, sequenziell bis zum ersten Treffer).
+  - Fallback-Stats (nur für gefundene Spieler mit `kills=0`): regulär nur die Top-3 (`wvwRank`, `capturedTargets`, `defendedTargets`) je Endpoint; die vollen 13 Stats laufen beim ersten Lauf eines UTC-Tages pro Spieler, bei fälligen NO_DATA-Re-Checks, bei der Erstprüfung und bei manuellen Runs (`force`).
   - **Throttle**: Frische `NO_DATA`-Ergebnisse (`checkedAt` < 24 h) werden im Cron-Lauf übersprungen und nur sporadisch oder bei manuellem Admin-Run (`force: true`) erneut geprüft. Jeder Lauf loggt die Anzahl der API-Requests und seine Dauer.
 - `prevSeasonActivity` + `prevSeasonKey`: Komplettes Backup der Activity der **vorherigen** Season (inkl. Status), geschrieben vom Season-Snapshot (`lib/season.ts`, siehe unten). Die Anzeige im Member-Profil zeigt aktuelle und vorherige Season nebeneinander (Kills + Status).
 - Die Mitgliederliste zeigt die gw2mists-Spalte (Kills bei `ACTIVE`, sonst Status/-); die Synchronisation läuft nur für Member mit `status = ACTIVE`, im Cron gekoppelt an das Roster-Sync-Intervall und höchstens stündlich, manuell über den Admin-Button „GW2Mists Aktivität prüfen“.
+- `members/{id}/gw2mistsHistory/{yyyy-mm-ddTHH}`: Stunden-Snapshots der Activity (UTC-Stunde aus `checkedAt`), rollierend 7 Tage — beim Schreiben wird der Slot von vor 168 Stunden gleich mitgelöscht (kein separater Prune-Scan, keine Extra-Reads). Wird nur im Mitgliederprofil geladen (Kills-Diagramm der letzten 7 Tage, max. 168 Docs/Profilaufruf).
 
 ### 5. Settings & Users
 - `settings/system`: `allianceName`, `logoUrl`, `colorPrimary`/`colorAccent`/`colorBg`, `apiSyncInterval` (Mindest-Abstand Roster-Sync in Minuten), `editableAllianceRanks`, `lastSync`, `lastGw2MistsSync`.

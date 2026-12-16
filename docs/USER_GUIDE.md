@@ -32,6 +32,8 @@ The member list has a **GW2Mists Activity** column based on data from gw2mists.c
 - **Current Season**: kills and status (`Active` / `Inactive` / `No data`) for the running season.
 - **Previous Season**: the same values, automatically saved at the season rollover (Friday 18:00 UTC after the WvW lockout).
 
+Below the tiles, a **kill history chart** shows the hourly values of the last 7 days (hover a point for date, kills and status).
+
 Players who are not registered/visible on gw2mists show as `No data` — this does not necessarily mean they were inactive in game. The data is refreshed automatically in the background; guild leaders/admins can also trigger a fresh check manually via the guild management ("GW2Mists Activity check" button). A "Save previous season" button (admins only) exists as a safety net right before a season start.
 
 ---
@@ -100,6 +102,8 @@ Die Mitgliederliste hat eine Spalte **GW2Mists Aktivität** auf Basis von Daten 
 
 - **Aktuelle Season**: Kills und Status (`Aktiv` / `Inaktiv` / `Keine Daten`) der laufenden Season.
 - **Vorherige Season**: dieselben Werte, automatisch beim Season-Wechsel gesichert (Freitag 18:00 UTC nach dem WvW-Lockout).
+
+Darunter zeigt ein **Kills-Verlaufs-Diagramm** die Stundenwerte der letzten 7 Tage (Punkt antippen/hovern für Datum, Kills und Status).
 
 Spieler, die bei gw2mists nicht registriert/sichtbar sind, erscheinen als `Keine Daten` — das bedeutet nicht zwingend, dass sie ingame inaktiv waren. Die Daten werden automatisch im Hintergrund aktualisiert; Gildenleiter/Admins können die Prüfung auch manuell über die Gildenverwaltung anstoßen (Button „GW2Mists Aktivität prüfen“). Für den Season-Start gibt es zusätzlich einen Admin-Button „Vor-Season speichern“ als Sicherheitsnetz.
 

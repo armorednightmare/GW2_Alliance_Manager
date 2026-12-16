@@ -448,13 +448,31 @@ export async function syncGw2MistsActivity(
     });
   }
 
-  // Persist in Firestore batches (max 500 ops per batch)
+  // Persist in Firestore batches (max 500 ops per batch). Pro Mitglied:
+  // Current-Doc-Update + Stunden-History-Doc + Löschen des Slots von vor
+  // 168 h (rollierende 7-Tage-Historie ganz ohne Prune-Scan: 3 Ops/Member).
   const entries = Array.from(results.entries());
   await withJob("cron/gw2mists-persist", runId, async () => {
-    for (let i = 0; i < entries.length; i += 450) {
+    for (let i = 0; i < entries.length; i += 150) {
       const batch = db.batch();
-      for (const [memberId, activity] of entries.slice(i, i + 450)) {
-        batch.update(db.collection("members").doc(memberId), { gw2mistsActivity: activity });
+      for (const [memberId, activity] of entries.slice(i, i + 150)) {
+        const memberRef = db.collection("members").doc(memberId);
+        batch.update(memberRef, { gw2mistsActivity: activity });
+
+        const hourKey = activity.checkedAt.slice(0, 13); // YYYY-MM-DDTHH (UTC)
+        batch.set(memberRef.collection("gw2mistsHistory").doc(hourKey), {
+          ts: new Date(activity.checkedAt),
+          status: activity.status,
+          kills: activity.kills,
+          matchedStat: activity.matchedStat,
+          matchedValue: activity.matchedValue,
+          checkedAt: activity.checkedAt,
+        });
+
+        const oldHourKey = new Date(Date.parse(activity.checkedAt) - 7 * 24 * 60 * 60 * 1000)
+          .toISOString()
+          .slice(0, 13);
+        batch.delete(memberRef.collection("gw2mistsHistory").doc(oldHourKey));
       }
       await batch.commit();
     }

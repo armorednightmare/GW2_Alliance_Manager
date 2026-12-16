@@ -146,6 +146,8 @@ export const translations = {
     previousSeason: "Vorherige Season",
     seasonNotRecordedYet: "Noch nicht aufgezeichnet.",
     lastChecked: "Zuletzt geprüft",
+    killsHistory: "Kills-Verlauf (letzte 7 Tage)",
+    killsHistoryEmpty: "Noch keine Verlaufswerte für die letzten 7 Tage vorhanden.",
 
     // Admin
     adminTitle: "Administration",
@@ -335,6 +337,8 @@ export const translations = {
     previousSeason: "Previous Season",
     seasonNotRecordedYet: "Not recorded yet.",
     lastChecked: "Last checked",
+    killsHistory: "Kill history (last 7 days)",
+    killsHistoryEmpty: "No history values for the last 7 days yet.",
 
     // Admin
     adminTitle: "Administration",

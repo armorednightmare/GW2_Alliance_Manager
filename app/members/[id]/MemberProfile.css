@@ -95,6 +95,47 @@
   margin-top: 0.35rem;
 }
 
+.season-chart {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1.5rem;
+  min-width: 0;
+}
+
+.season-chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.season-chart-line {
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.season-chart-point {
+  fill: var(--accent-color);
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 1;
+}
+
+.season-chart-axis {
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1;
+}
+
+.season-chart-label {
+  fill: rgba(255, 255, 255, 0.65);
+  font-size: 11px;
+  font-family: inherit;
+}
+
 /* ─── Mobile ────────────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   .member-profile-grid {
