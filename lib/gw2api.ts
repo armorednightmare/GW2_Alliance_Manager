@@ -1,4 +1,7 @@
 import { db } from "./firebase-admin";
+import { createJobRunId, logJobEvent } from "./job-log";
+
+const ROSTER_JOB = "cron/roster-sync";
 
 interface GW2Member {
   name: string; // Account name, e.g., Name.1234
@@ -17,7 +20,8 @@ interface GW2LogEntry {
   // Others omitted
 }
 
-export async function syncAllGuildRosters() {
+export async function syncAllGuildRosters(opts: { runId?: string } = {}) {
+  const runId = opts.runId ?? createJobRunId();
   const guildsSnapshot = await db.collection("guilds").where("leaderToken", "!=", null).get();
   const allGuilds = guildsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as any));
   const allianceGuildIds = allGuilds.filter(g => g.isAllianceGuild).map(g => g.id);
@@ -31,7 +35,7 @@ export async function syncAllGuildRosters() {
       const rosterRes = await fetch(`https://api.guildwars2.com/v2/guild/${guild.id}/members?access_token=${guild.leaderToken}`);
       if (!rosterRes.ok) {
         const errorText = `Failed to fetch roster: ${rosterRes.statusText || rosterRes.status}`;
-        console.error(`${errorText} for guild ${guild.name} (${guild.id})`);
+        logJobEvent({ job: ROSTER_JOB, runId, phase: "error", guild: guild.name, guildId: guild.id, error: errorText });
         await db.collection("guilds").doc(guild.id).update({
           syncStatus: "FAILED",
           lastSyncError: errorText,
@@ -323,7 +327,7 @@ export async function syncAllGuildRosters() {
       });
 
     } catch (e: any) {
-      console.error(`Sync Error for guild ${guild.name}:`, e.message);
+      logJobEvent({ job: ROSTER_JOB, runId, phase: "error", guild: guild.name, guildId: guild.id, error: e });
       try {
         await db.collection("guilds").doc(guild.id).update({
           syncStatus: "FAILED",
@@ -331,7 +335,7 @@ export async function syncAllGuildRosters() {
           lastSyncTime: new Date()
         });
       } catch (dbErr) {
-        console.error("Failed to write sync error to database:", dbErr);
+        logJobEvent({ job: ROSTER_JOB, runId, phase: "error", guild: guild.name, guildId: guild.id, error: dbErr, context: "write-sync-error-failed" });
       }
     }
   }

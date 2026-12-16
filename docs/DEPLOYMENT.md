@@ -69,6 +69,9 @@ Bei jedem Aufruf prüft die Route zusätzlich den WvW-Lockout (`/v2/wvw/timers/l
 ### ❌ Fehlende Umgebungsvariablen nach Push
 - **Lösung:** Wenn Sie lokal eine neue Variable (z.B. `BACKUP_ENCRYPTION_KEY`) in die `.env` eintragen, müssen Sie diese auch in der Firebase Console unter **App Hosting -> [Dein Rollout] -> Rollout-Einstellungen -> Umgebungsvariablen** eintragen. Danach muss ein neuer Rollout angestoßen werden.
 
+### 🏷️ Welcher Cron-Teiljob hängt? (Job-IDs)
+- Jeder Cron-Abschnitt läuft unter einer festen Job-ID (`cron/season-check`, `cron/roster-sync`, `cron/gw2mists-season-kills`, `cron/gw2mists-season-fallback/<stat>`, `cron/gw2mists-weekly-kills`, `cron/gw2mists-weekly-fallback/<stat>`, `cron/gw2mists-persist`, `cron/http-request`) und schreibt Start/Ende/Fehler als strukturierte JSON-Zeile (`event: "job_log"`, mit `job`, `phase`, `runId`, `elapsedMs`, `error`, eigener `ts`) in die Server-Logs. Filter in Cloud Logging: `jsonPayload.event = "job_log"`. Läuft ein Request in den 300-s-Timeout, ist die letzte `phase="start"`-Zeile ohne zugehöriges `done`/`error` der hängende Teiljob. Parallel wird der aktuelle Stand in `settings/system.cronProgress` (`{job, phase, runId, at}`) geschrieben — sichtbar in der Firestore-Konsole, auch wenn Log-Zeilen gepuffert verloren gingen.
+
 ### 🔍 Wer war aktiv? (Login-Protokoll)
 - Jeder erfolgreiche Login (Discord, Google, Credentials) schreibt eine strukturierte JSON-Zeile (`event: "user_activity"`, `action: "LOGIN"`, mit Name/E-Mail/Rolle/Provider) in die Server-Logs. In der Firebase-/Google-Cloud-Logging-Konsole lässt sich damit z.B. mit dem Filter `jsonPayload.event = "user_activity"` nachsehen, wer wann eingeloggt war — etwa bei unerwartet hohem Token-/Ressourcenverbrauch. Es werden keine Tokens, Passwörter oder IPs protokolliert.
 

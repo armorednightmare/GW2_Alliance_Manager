@@ -3,6 +3,7 @@ import { db } from "@/lib/firebase-admin";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
+import { createJobRunId, withJob } from "@/lib/job-log";
 
 import bcrypt from "bcryptjs";
 
@@ -425,7 +426,8 @@ export async function triggerSync() {
   const ids = user.subGuildIds || [];
 
   if (isStaff || (user.role === "GUILD_LEADER" && ids.length > 0)) {
-    const logs = await syncAllGuildRosters();
+    const runId = createJobRunId();
+    const logs = await withJob("cron/roster-sync", runId, () => syncAllGuildRosters({ runId }));
     revalidatePath("/");
     revalidatePath("/admin");
     revalidateTag("members");
@@ -449,7 +451,10 @@ export async function triggerGw2MistsSync() {
 
   const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
   // Manueller Run: NO_DATA-Throttle aufheben und alle Spieler frisch prüfen.
-  const logs = await syncGw2MistsActivity(undefined, { force: true });
+  const runId = createJobRunId();
+  const logs = await withJob("cron/gw2mists-sync", runId, () =>
+    syncGw2MistsActivity(undefined, { force: true, runId })
+  );
   revalidatePath("/members");
   revalidatePath("/admin");
   revalidateTag("members");
@@ -460,7 +465,9 @@ export async function triggerSeasonSnapshot() {
   await requireAdmin();
 
   const { checkSeasonRollover } = await import("@/lib/season");
-  const result = await checkSeasonRollover({ manual: true });
+  const result = await withJob("cron/season-check", createJobRunId(), () =>
+    checkSeasonRollover({ manual: true })
+  );
   revalidatePath("/members");
   revalidatePath("/admin");
   revalidateTag("members");

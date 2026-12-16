@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
 import { syncAllGuildRosters } from "@/lib/gw2api";
+import { createJobRunId, logJobEvent, withJob } from "@/lib/job-log";
 
 export const dynamic = 'force-dynamic';
 
 // This could be called by a Cron Service like Vercel Cron or a raw curl request
 export async function GET(request: Request) {
+  const runId = createJobRunId();
+  const routeStartedAt = Date.now();
+  logJobEvent({ job: "cron/http-request", runId, phase: "start", path: "/api/cron/sync" });
+
   const authHeader = request.headers.get("Authorization");
   if (!authHeader) {
-    return NextResponse.json({ success: false, error: "Missing Authorization header" }, { status: 401 });
+    logJobEvent({ job: "cron/auth", runId, phase: "error", error: "Missing Authorization header" });
+    return NextResponse.json({ success: false, error: "Missing Authorization header", job: "cron/auth", runId }, { status: 401 });
   }
 
   const token = authHeader.split(" ")[1] || authHeader;
@@ -31,7 +37,8 @@ export async function GET(request: Request) {
       console.log(`Verified OIDC request from ${payload.email}`);
     } catch (e: any) {
       console.error("Auth Error:", e.message);
-      return NextResponse.json({ success: false, error: "Unauthorized", details: e.message }, { status: 401 });
+      logJobEvent({ job: "cron/auth", runId, phase: "error", error: e.message });
+      return NextResponse.json({ success: false, error: "Unauthorized", details: e.message, job: "cron/auth", runId }, { status: 401 });
     }
   }
 
@@ -43,15 +50,17 @@ export async function GET(request: Request) {
     // unabhängig vom Roster-Sync-Intervall. Die Lockout-Abfrage ist klein.
     try {
       const { checkSeasonRollover } = await import("@/lib/season");
-      const seasonResult = await checkSeasonRollover();
+      const seasonResult = await withJob("cron/season-check", runId, () => checkSeasonRollover());
       logs.push(...seasonResult.logs);
     } catch (seasonErr: any) {
       console.error("Season Rollover Error:", seasonErr.message);
-      logs.push(`Season-Rollover Fehler: ${seasonErr.message}`);
+      logs.push(`[cron/season-check] Season-Rollover Fehler: ${seasonErr.message}`);
     }
 
     const { db } = await import("@/lib/firebase-admin");
-    const settingsDoc = await db.collection("settings").doc("system").get();
+    const settingsDoc = await withJob("cron/settings-read", runId, () =>
+      db.collection("settings").doc("system").get()
+    );
     const settings = settingsDoc.exists ? settingsDoc.data() : {};
 
     // Check Sync Interval
@@ -68,7 +77,7 @@ export async function GET(request: Request) {
     }
 
     if (shouldSync) {
-      const rosterLogs = await syncAllGuildRosters();
+      const rosterLogs = await withJob("cron/roster-sync", runId, () => syncAllGuildRosters({ runId }));
       logs.push(...rosterLogs);
       await db.collection("settings").doc("system").set({ lastSync: new Date() }, { merge: true });
 
@@ -77,11 +86,13 @@ export async function GET(request: Request) {
       if (shouldSyncMists) {
         try {
           const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
-          const mistsLogs = await syncGw2MistsActivity();
+          const mistsLogs = await withJob("cron/gw2mists-sync", runId, () =>
+            syncGw2MistsActivity(undefined, { runId })
+          );
           logs.push(...mistsLogs);
         } catch (mistsErr: any) {
           console.error("GW2Mists Cron Sync Error:", mistsErr.message);
-          logs.push(`GW2Mists Sync Fehler: ${mistsErr.message}`);
+          logs.push(`[cron/gw2mists-sync] GW2Mists Sync Fehler: ${mistsErr.message}`);
         }
       }
       
@@ -90,15 +101,19 @@ export async function GET(request: Request) {
     }
 
 
-    return NextResponse.json({ 
-      success: true, 
+    logJobEvent({ job: "cron/http-request", runId, phase: "done", elapsedMs: Date.now() - routeStartedAt, syncRan: shouldSync });
+    return NextResponse.json({
+      success: true,
       syncRan: shouldSync,
-      changes: logs.length, 
+      changes: logs.length,
+      job: "cron/http-request",
+      runId,
 
-      logs 
+      logs
     });
   } catch(e: any) {
-    return NextResponse.json({ success: false, error: e.message }, { status: 500 });
+    logJobEvent({ job: "cron/http-request", runId, phase: "error", elapsedMs: Date.now() - routeStartedAt, error: e.message });
+    return NextResponse.json({ success: false, error: e.message, job: "cron/http-request", runId }, { status: 500 });
   }
 }
 

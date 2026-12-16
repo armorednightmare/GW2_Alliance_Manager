@@ -1,4 +1,5 @@
 import { db } from "./firebase-admin";
+import { createJobRunId, withJob } from "./job-log";
 
 export type Gw2MistsStat =
   | "kills"
@@ -29,6 +30,8 @@ export interface Gw2MistsActivity {
 export interface SyncGw2MistsOptions {
   /** Normaler Cron-Lauf: frische NO_DATA-Spieler werden übersprungen. Manueller Admin-Run: alle prüfen. */
   force?: boolean;
+  /** Optional: Run-ID des umgebenden Jobs (Cron-Route), sonst wird eine neue erzeugt. */
+  runId?: string;
 }
 
 interface Gw2MistsRow {
@@ -215,6 +218,8 @@ async function loadLeaderboardStatMap(
  */
 async function evaluateFallbackStats(
   endpoint: string,
+  label: string,
+  runId: string,
   candidates: Array<{ id: string; accountName: string }>,
   region: number,
   checkedAt: string,
@@ -225,33 +230,37 @@ async function evaluateFallbackStats(
   for (const stat of FALLBACK_STATS) {
     if (remaining.length === 0) break;
     const useBulk = remaining.length > 35;
-    const bulkMap = useBulk ? await loadLeaderboardStatMap(endpoint, stat, region) : undefined;
-    const next: Array<{ id: string; accountName: string }> = [];
+    const current = remaining;
 
-    const rows = bulkMap
-      ? remaining.map((m) => bulkMap.get(m.accountName.toLowerCase()) ?? null)
-      : await mapWithConcurrency(remaining, 5, async (m) => {
-          await sleep(40);
-          return fetchSinglePlayer(endpoint, stat, m.accountName, region);
-        });
+    remaining = await withJob(`cron/gw2mists-${label}-fallback/${stat}`, runId, async () => {
+      const bulkMap = useBulk ? await loadLeaderboardStatMap(endpoint, stat, region) : undefined;
 
-    for (let idx = 0; idx < remaining.length; idx++) {
-      const m = remaining[idx];
-      const row = rows[idx];
-      const val = Number(row?.[stat] ?? 0);
-      if (val > 0) {
-        results.set(m.id, {
-          status: "ACTIVE",
-          kills: 0,
-          matchedStat: stat,
-          matchedValue: val,
-          checkedAt,
-        });
-      } else {
-        next.push(m);
+      const rows = bulkMap
+        ? current.map((m) => bulkMap.get(m.accountName.toLowerCase()) ?? null)
+        : await mapWithConcurrency(current, 5, async (m) => {
+            await sleep(40);
+            return fetchSinglePlayer(endpoint, stat, m.accountName, region);
+          });
+
+      const next: Array<{ id: string; accountName: string }> = [];
+      for (let idx = 0; idx < current.length; idx++) {
+        const m = current[idx];
+        const row = rows[idx];
+        const val = Number(row?.[stat] ?? 0);
+        if (val > 0) {
+          results.set(m.id, {
+            status: "ACTIVE",
+            kills: 0,
+            matchedStat: stat,
+            matchedValue: val,
+            checkedAt,
+          });
+        } else {
+          next.push(m);
+        }
       }
-    }
-    remaining = next;
+      return next;
+    }, { candidates: current.length, bulk: useBulk });
   }
 
   return remaining;
@@ -263,6 +272,8 @@ async function evaluateFallbackStats(
  */
 async function evaluateEndpoint(
   endpoint: string,
+  label: string,
+  runId: string,
   members: Array<{ id: string; accountName: string }>,
   region: number,
   checkedAt: string,
@@ -271,19 +282,20 @@ async function evaluateEndpoint(
   if (members.length === 0) return [];
 
   const useBulk = members.length > 35;
-  const killsMap = useBulk
-    ? await loadLeaderboardStatMap(endpoint, "kills", region)
-    : undefined;
 
   const zeroKillCandidates: Array<{ id: string; accountName: string }> = [];
   const missing: Array<{ id: string; accountName: string }> = [];
 
-  const rows = killsMap
-    ? members.map((m) => killsMap.get(m.accountName.toLowerCase()) ?? null)
-    : await mapWithConcurrency(members, 5, async (m) => {
-        await sleep(40);
-        return fetchSinglePlayer(endpoint, "kills", m.accountName, region);
-      });
+  const rows = await withJob(`cron/gw2mists-${label}-kills`, runId, async () => {
+    if (useBulk) {
+      const killsMap = await loadLeaderboardStatMap(endpoint, "kills", region);
+      return members.map((m) => killsMap.get(m.accountName.toLowerCase()) ?? null);
+    }
+    return mapWithConcurrency(members, 5, async (m) => {
+      await sleep(40);
+      return fetchSinglePlayer(endpoint, "kills", m.accountName, region);
+    });
+  }, { members: members.length, bulk: useBulk });
 
   for (let idx = 0; idx < members.length; idx++) {
     const m = members[idx];
@@ -310,6 +322,8 @@ async function evaluateEndpoint(
 
   const stillInactive = await evaluateFallbackStats(
     endpoint,
+    label,
+    runId,
     zeroKillCandidates,
     region,
     checkedAt,
@@ -346,6 +360,7 @@ export async function syncGw2MistsActivity(
   leaderboardRequestCount = 0;
   const checkedAt = new Date().toISOString();
   const force = options.force ?? false;
+  const runId = options.runId ?? createJobRunId();
 
   const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").get();
   const members = membersSnap.docs
@@ -374,8 +389,8 @@ export async function syncGw2MistsActivity(
   }
 
   const results = new Map<string, Gw2MistsActivity>();
-  const missingFromSeason = await evaluateEndpoint(SEASON_ENDPOINT, toCheck, region, checkedAt, results);
-  const missingFromWeekly = await evaluateEndpoint(WEEKLY_ENDPOINT, missingFromSeason, region, checkedAt, results);
+  const missingFromSeason = await evaluateEndpoint(SEASON_ENDPOINT, "season", runId, toCheck, region, checkedAt, results);
+  const missingFromWeekly = await evaluateEndpoint(WEEKLY_ENDPOINT, "weekly", runId, missingFromSeason, region, checkedAt, results);
 
   for (const m of missingFromWeekly) {
     results.set(m.id, {
@@ -389,18 +404,20 @@ export async function syncGw2MistsActivity(
 
   // Persist in Firestore batches (max 500 ops per batch)
   const entries = Array.from(results.entries());
-  for (let i = 0; i < entries.length; i += 450) {
-    const batch = db.batch();
-    for (const [memberId, activity] of entries.slice(i, i + 450)) {
-      batch.update(db.collection("members").doc(memberId), { gw2mistsActivity: activity });
+  await withJob("cron/gw2mists-persist", runId, async () => {
+    for (let i = 0; i < entries.length; i += 450) {
+      const batch = db.batch();
+      for (const [memberId, activity] of entries.slice(i, i + 450)) {
+        batch.update(db.collection("members").doc(memberId), { gw2mistsActivity: activity });
+      }
+      await batch.commit();
     }
-    await batch.commit();
-  }
 
-  await db.collection("settings").doc("system").set(
-    { lastGw2MistsSync: new Date() },
-    { merge: true }
-  );
+    await db.collection("settings").doc("system").set(
+      { lastGw2MistsSync: new Date() },
+      { merge: true }
+    );
+  }, { entries: entries.length });
 
   const activeCount = entries.filter(([, a]) => a.status === "ACTIVE").length;
   const inactiveCount = entries.filter(([, a]) => a.status === "INACTIVE").length;
