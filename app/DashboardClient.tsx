@@ -109,13 +109,15 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
     prevTime = times[i];
   });
 
-  const spanHours = (maxT - minT) / (60 * 60 * 1000);
   const xTickTimes =
     minT === maxT ? [minT] : [0, 0.25, 0.5, 0.75, 1].map((f) => minT + f * (maxT - minT));
-  const xTickFmt =
-    spanHours <= 36
-      ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-      : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
+  // Immer Datum + Uhrzeit: reine Datumslabels wiederholen sich über mehrere Tage hinweg nicht eindeutig.
+  const xTickFmt = new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
   const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;

@@ -162,13 +162,13 @@ function KillsHistoryChart({ points, t, lang }: any) {
 
   const tickFractions = [0, 0.25, 0.5, 0.75, 1];
   const xTickTimes = tickFractions.map((f) => minT + f * (maxT - minT));
-  // Format nach tatsächlicher Daten-Spanne (nicht nach gewähltem Fenster),
-  // damit bei frischen Daten (z. B. nur heute) nicht 5x dasselbe Datum steht.
-  const spanHours = (maxT - minT) / (60 * 60 * 1000);
-  const xTickFmt =
-    spanHours <= 36
-      ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-      : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
+  // Immer Datum + Uhrzeit: reine Datumslabels wiederholen sich über mehrere Tage hinweg nicht eindeutig.
+  const xTickFmt = new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   const statusLabel = (status: string) =>
     status === "ACTIVE" ? t("mistsActive") : status === "INACTIVE" ? t("mistsInactive") : t("mistsNoData");
 
