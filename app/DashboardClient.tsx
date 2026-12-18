@@ -17,9 +17,19 @@ interface DashboardClientProps {
   accumulatedActivity: any[];
 }
 
+/** Letzter Freitag 18:00 UTC ≤ t (Matchup-Reset-Zeitpunkt, DST-invariant). */
+function latestFriday18(t: number): number {
+  const d = new Date(t);
+  d.setUTCHours(18, 0, 0, 0);
+  while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1);
+  if (d.getTime() > t) d.setUTCDate(d.getUTCDate() - 7);
+  return d.getTime();
+}
+
 function AccumulatedActivityChart({ points, t, lang }: any) {
   const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
   const [autoScale, setAutoScale] = useState(false);
+  const [metric, setMetric] = useState<"season" | "matchup">("season");
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const locale = lang === "en" ? "en-US" : "de-DE";
@@ -27,20 +37,40 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
     (p: any) => typeof p.totalKills === "number" && !isNaN(new Date(p.ts).getTime())
   );
 
-  const controls = numeric.length >= 2 && (
+  const controls = numeric.length >= 1 && (
     <div className="dashboard-chart-controls">
-      <div className="dashboard-chart-ranges" role="group" aria-label={t("dashboardActivity")}>
-        {([24, 72, 168] as const).map((h) => (
+      <div className="dashboard-chart-controls-left">
+        <div className="dashboard-chart-ranges" role="group" aria-label={t("dashboardActivity")}>
           <button
-            key={h}
             type="button"
-            className={rangeHours === h ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
-            onClick={() => setRangeHours(h)}
-            aria-pressed={rangeHours === h}
+            className={metric === "season" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+            onClick={() => setMetric("season")}
+            aria-pressed={metric === "season"}
           >
-            {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+            {t("seasonKills")}
           </button>
-        ))}
+          <button
+            type="button"
+            className={metric === "matchup" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+            onClick={() => setMetric("matchup")}
+            aria-pressed={metric === "matchup"}
+          >
+            {t("matchupKills")}
+          </button>
+        </div>
+        <div className="dashboard-chart-ranges" role="group" aria-label={t("dashboardActivity")}>
+          {([24, 72, 168] as const).map((h) => (
+            <button
+              key={h}
+              type="button"
+              className={rangeHours === h ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+              onClick={() => setRangeHours(h)}
+              aria-pressed={rangeHours === h}
+            >
+              {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+            </button>
+          ))}
+        </div>
       </div>
       <button
         type="button"
@@ -64,8 +94,33 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
 
   const allTimes = numeric.map((p: any) => new Date(p.ts).getTime());
   const latestTime = Math.max(...allTimes);
+
+  // Matchup-Kills je Punkt: Total minus Stand am letzten Freitag-Reset.
+  // Beim Überschreiten einer Freitags-Grenze wird die Baseline neu gesetzt;
+  // fällt das Total dabei stark ab (Season-Reset), ist die Baseline der
+  // erste Punkt der neuen Season statt des alten Season-Endstands.
+  let matchupBaseline: number | null = null;
+  let currentFriday: number | null = null;
+  let prevNumeric: any = null;
+  const displayPoints = numeric.map((p: any) => {
+    const t = new Date(p.ts).getTime();
+    const friday = latestFriday18(t);
+    if (matchupBaseline === null) {
+      currentFriday = friday;
+      const prior = [...numeric].reverse().find((q: any) => new Date(q.ts).getTime() <= friday);
+      matchupBaseline = prior ? Number(prior.totalKills) : Number(p.totalKills);
+    } else if (friday !== currentFriday) {
+      const seasonReset = prevNumeric && Number(p.totalKills) < Number(prevNumeric.totalKills) * 0.5;
+      matchupBaseline = seasonReset ? Number(p.totalKills) : Number(prevNumeric.totalKills);
+      currentFriday = friday;
+    }
+    const value = metric === "season" ? Number(p.totalKills) : Math.max(0, Number(p.totalKills) - matchupBaseline);
+    prevNumeric = p;
+    return { ...p, value };
+  });
+
   const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
-  const visible = numeric.filter((p: any) => new Date(p.ts).getTime() >= cutoff);
+  const visible = displayPoints.filter((p: any) => new Date(p.ts).getTime() >= cutoff);
 
   if (visible.length === 0) {
     return (
@@ -83,7 +138,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
   const times = visible.map((p: any) => new Date(p.ts).getTime());
   const minT = Math.min(...times);
   const maxT = Math.max(...times);
-  const values = visible.map((p: any) => Number(p.totalKills));
+  const values = visible.map((p: any) => Number(p.value));
   const dataMin = Math.min(...values);
   const dataMax = Math.max(...values);
 
@@ -105,7 +160,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
   let prevTime: number | null = null;
   visible.forEach((p: any, i: number) => {
     const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
-    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.totalKills)).toFixed(1)} `;
+    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.value)).toFixed(1)} `;
     prevTime = times[i];
   });
 
@@ -121,9 +176,10 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
 
   const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
   const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;
+  const metricLabel = metric === "season" ? t("seasonKills") : t("matchupKills");
   const hoveredDelta =
     hoveredIndex !== null && hoveredIndex > 0 && hoveredPoint
-      ? Number(hoveredPoint.totalKills) - Number(visible[hoveredIndex - 1].totalKills)
+      ? Number(hoveredPoint.value) - Number(visible[hoveredIndex - 1].value)
       : null;
   const hoveredTransform =
     hoveredTime === null
@@ -158,7 +214,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
               key={p.id || i}
               className={hoveredIndex === i ? "dashboard-chart-point dashboard-chart-point-active" : "dashboard-chart-point"}
               cx={x(times[i])}
-              cy={y(Number(p.totalKills))}
+              cy={y(Number(p.value))}
               r={hoveredIndex === i ? 5 : 3}
               tabIndex={0}
               onMouseEnter={() => setHoveredIndex(i)}
@@ -168,7 +224,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
               onClick={() => setHoveredIndex((cur) => (cur === i ? null : i))}
             >
               <title>
-                {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.totalKills).toLocaleString(locale)} Kills (${p.killsActivePlayers ?? 0} ${t("activePlayersCount")})`}
+                {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.value).toLocaleString(locale)} ${metricLabel} (${p.killsActivePlayers ?? 0} ${t("activePlayersCount")})`}
               </title>
             </circle>
           ))}
@@ -189,13 +245,13 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
             className="dashboard-chart-tooltip"
             style={{
               left: `${(x(hoveredTime) / W) * 100}%`,
-              top: `${(y(Number(hoveredPoint.totalKills)) / H) * 100}%`,
+              top: `${(y(Number(hoveredPoint.value)) / H) * 100}%`,
               transform: hoveredTransform,
             }}
           >
             <div>
               <span className="dashboard-chart-tooltip-total">
-                {Number(hoveredPoint.totalKills).toLocaleString(locale)} Kills
+                {Number(hoveredPoint.value).toLocaleString(locale)} {metricLabel}
               </span>
               {hoveredDelta !== null && (
                 <span style={{ opacity: 0.75 }}>

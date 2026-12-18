@@ -152,7 +152,9 @@ export const translations = {
     chartRange3d: "3 Tage",
     chartRange7d: "7 Tage",
     chartAutoScale: "Auto-Skala",
-    dashboardActivity: "Aktivität gesamt (Season-Kills)",
+    dashboardActivity: "Aktivität gesamt",
+    seasonKills: "Season-Kills",
+    matchupKills: "Matchup-Kills",
     dashboardActivityEmpty: "Noch keine aggregierten Aktivitätsdaten vorhanden.",
     activePlayersCount: "aktive Spieler",
 
@@ -350,7 +352,9 @@ export const translations = {
     chartRange3d: "3 days",
     chartRange7d: "7 days",
     chartAutoScale: "Auto scale",
-    dashboardActivity: "Overall activity (season kills)",
+    dashboardActivity: "Overall activity",
+    seasonKills: "Season kills",
+    matchupKills: "Matchup kills",
     dashboardActivityEmpty: "No aggregated activity data yet.",
     activePlayersCount: "active players",
 
