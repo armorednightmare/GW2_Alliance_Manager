@@ -1,5 +1,6 @@
 import { db } from "./firebase-admin";
 import { createJobRunId, withJob } from "./job-log";
+import { deriveSeasonStartUtc, fetchLockoutEu } from "./season";
 
 export type Gw2MistsStat =
   | "kills"
@@ -32,6 +33,8 @@ export interface SyncGw2MistsOptions {
   force?: boolean;
   /** Optional: Run-ID des umgebenden Jobs (Cron-Route), sonst wird eine neue erzeugt. */
   runId?: string;
+  /** Optional: Season-Key (Freitag-Datum) des umgebenden Cron-Laufs, sonst wird er aus dem Lockout abgeleitet. */
+  seasonKey?: string;
 }
 
 interface Gw2MistsRow {
@@ -396,14 +399,19 @@ export async function syncGw2MistsActivity(
   const runId = options.runId ?? createJobRunId();
   const hourBucket = checkedAt.slice(0, 13); // YYYY-MM-DDTHH (UTC) – HH:00 ist in UTC/CET/CEST derselbe Zeitpunkt
 
+  // Settings immer lesen: Bucket-Gate + bestehende globale Sync-Zeiten
+  // (für die virtuellen +0-Punkte im Profil-Diagramm, s. Persist-Schritt).
+  const settingsDoc = await db.collection("settings").doc("system").get();
+  const settingsData = settingsDoc.exists ? settingsDoc.data() : undefined;
+  const existingSyncTimes: string[] = Array.isArray(settingsData?.syncRunTimes)
+    ? settingsData.syncRunTimes.filter((t: unknown): t is string => typeof t === "string")
+    : [];
+
   // Full-hour bucket gate: höchstens ein erfolgreicher Lauf pro UTC-Stunde.
   // Wird erst im Persist-Schritt gesetzt, ein Fehlschlag erlaubt Retry in derselben Stunde.
-  if (!force) {
-    const settingsDoc = await db.collection("settings").doc("system").get();
-    if (settingsDoc.exists && settingsDoc.data()?.lastGw2MistsHour === hourBucket) {
-      logs.push(`GW2Mists-Lauf für Stunde ${hourBucket} bereits erledigt – übersprungen.`);
-      return logs;
-    }
+  if (!force && settingsData?.lastGw2MistsHour === hourBucket) {
+    logs.push(`GW2Mists-Lauf für Stunde ${hourBucket} bereits erledigt – übersprungen.`);
+    return logs;
   }
 
   const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").get();
@@ -412,12 +420,24 @@ export async function syncGw2MistsActivity(
       id: doc.id,
       accountName: String(doc.data().accountName || "").trim(),
       gw2mistsActivity: (doc.data().gw2mistsActivity ?? null) as Gw2MistsActivity | null,
+      prevSeasonKey: (doc.data().prevSeasonKey ?? null) as string | null,
     }))
     .filter((m) => m.accountName.length > 0);
 
   if (members.length === 0) {
     logs.push("Keine aktiven Mitglieder gefunden.");
     return logs;
+  }
+
+  // Season-Key für History-Punkte: von der Route übergeben oder aus dem
+  // Lockout ableiten (Fallback: bekannter prevSeasonKey eines Members).
+  let seasonKey = options.seasonKey;
+  if (!seasonKey) {
+    try {
+      seasonKey = deriveSeasonStartUtc(await fetchLockoutEu()).toISOString().slice(0, 10);
+    } catch {
+      seasonKey = members.find((m) => m.prevSeasonKey)?.prevSeasonKey ?? checkedAt.slice(0, 10);
+    }
   }
 
   // Vollcheck (alle Fallback-Stats) heute fällig? Kein neues Feld nötig:
@@ -464,39 +484,58 @@ export async function syncGw2MistsActivity(
   }
 
   // Persist in Firestore batches (max 500 ops per batch). Pro Mitglied:
-  // Current-Doc-Update + Stunden-History-Doc + Löschen des Slots von vor
-  // 168 h (rollierende 7-Tage-Historie ganz ohne Prune-Scan: 3 Ops/Member).
+  // Current-Doc-Update + (nur bei Änderung) History-Doc der aktuellen Stunde.
+  // Unveränderte Werte erzeugen keinen Punkt – die +0-Sync-Punkte fürs
+  // Diagramm werden beim Abruf aus den globalen Sync-Zeiten virtuell
+  // generiert (Forward-Fill auf den letzten Änderungspunkt). Aufbewahrung:
+  // aktuelle + vorherige Season; ältere Punkte löscht der Rollover in lib/season.
   const entries = Array.from(results.entries());
+  const prevById = new Map(members.map((m) => [m.id, m.gw2mistsActivity]));
+  const hasChanged = (prev: Gw2MistsActivity | null, activity: Gw2MistsActivity): boolean =>
+    !prev ||
+    prev.status !== activity.status ||
+    prev.kills !== activity.kills ||
+    prev.matchedStat !== activity.matchedStat ||
+    prev.matchedValue !== activity.matchedValue;
+
+  let historyWrites = 0;
   await withJob("cron/gw2mists-persist", runId, async () => {
-    for (let i = 0; i < entries.length; i += 150) {
+    for (let i = 0; i < entries.length; i += 250) {
       const batch = db.batch();
-      for (const [memberId, activity] of entries.slice(i, i + 150)) {
+      for (const [memberId, activity] of entries.slice(i, i + 250)) {
         const memberRef = db.collection("members").doc(memberId);
         batch.update(memberRef, { gw2mistsActivity: activity });
 
-        const hourKey = activity.checkedAt.slice(0, 13); // YYYY-MM-DDTHH (UTC)
-        batch.set(memberRef.collection("gw2mistsHistory").doc(hourKey), {
-          ts: new Date(activity.checkedAt),
-          status: activity.status,
-          kills: activity.kills,
-          matchedStat: activity.matchedStat,
-          matchedValue: activity.matchedValue,
-          checkedAt: activity.checkedAt,
-        });
-
-        const oldHourKey = new Date(Date.parse(activity.checkedAt) - 7 * 24 * 60 * 60 * 1000)
-          .toISOString()
-          .slice(0, 13);
-        batch.delete(memberRef.collection("gw2mistsHistory").doc(oldHourKey));
+        if (hasChanged(prevById.get(memberId) ?? null, activity)) {
+          historyWrites++;
+          const hourKey = activity.checkedAt.slice(0, 13); // YYYY-MM-DDTHH (UTC)
+          batch.set(memberRef.collection("gw2mistsHistory").doc(hourKey), {
+            ts: new Date(activity.checkedAt),
+            status: activity.status,
+            kills: activity.kills,
+            matchedStat: activity.matchedStat,
+            matchedValue: activity.matchedValue,
+            checkedAt: activity.checkedAt,
+            seasonKey,
+          });
+        }
       }
       await batch.commit();
     }
 
     await db.collection("settings").doc("system").set(
-      { lastGw2MistsSync: new Date(), lastGw2MistsHour: hourBucket },
+      {
+        lastGw2MistsSync: new Date(),
+        lastGw2MistsHour: hourBucket,
+        // Globale Sync-Zeiten (FIFO-Cap), um +0-Punkte beim Abruf exakt reproduzieren zu können.
+        syncRunTimes: [...existingSyncTimes, checkedAt].slice(-4500),
+      },
       { merge: true }
     );
   }, { entries: entries.length });
+  logs.push(
+    `History-Punkte: ${historyWrites} geschrieben (nur Änderungen), ${entries.length - historyWrites} unverändert ausgelassen.`
+  );
 
   const activeCount = entries.filter(([, a]) => a.status === "ACTIVE").length;
   const inactiveCount = entries.filter(([, a]) => a.status === "INACTIVE").length;

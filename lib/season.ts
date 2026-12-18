@@ -92,24 +92,59 @@ export async function checkSeasonRollover(
     return !!data.gw2mistsActivity && data.prevSeasonKey !== seasonKey;
   });
 
+  let copied = 0;
   if (pending.length === 0) {
     logs.push(`Vor-Season ${seasonKey} bereits gespeichert – nichts zu kopieren.`);
-    return { rolled: false, reason: "already-snapshotted", seasonKey, seasonStartUtc, lockoutEu, copied: 0, logs };
-  }
-
-  let copied = 0;
-  for (let i = 0; i < pending.length; i += 450) {
-    const batch = db.batch();
-    for (const doc of pending.slice(i, i + 450)) {
-      const activity = doc.data().gw2mistsActivity as Gw2MistsActivity;
-      batch.update(doc.ref, { prevSeasonActivity: activity, prevSeasonKey: seasonKey });
-      copied++;
+  } else {
+    for (let i = 0; i < pending.length; i += 450) {
+      const batch = db.batch();
+      for (const doc of pending.slice(i, i + 450)) {
+        const activity = doc.data().gw2mistsActivity as Gw2MistsActivity;
+        batch.update(doc.ref, { prevSeasonActivity: activity, prevSeasonKey: seasonKey });
+        copied++;
+      }
+      await batch.commit();
     }
-    await batch.commit();
+    logs.push(
+      `Vor-Season gespeichert (${seasonKey}): ${copied} Member kopiert${opts.manual ? " (manuell)" : ""}.`
+    );
   }
 
-  logs.push(
-    `Vor-Season gespeichert (${seasonKey}): ${copied} Member kopiert${opts.manual ? " (manuell)" : ""}.`
-  );
-  return { rolled: true, reason: "snapshotted", seasonKey, seasonStartUtc, lockoutEu, copied, logs };
+  // Retention der Change-Point-Historie: Nur aktuelle + vorherige Season
+  // behalten. Die vorherige Season ist der zuletzt gesetzte currentSeasonKey;
+  // alles mit kleinerem seasonKey wird einmalig beim Rollover gelöscht.
+  const settingsSnap = await db.collection("settings").doc("system").get();
+  const previousSeasonKey = settingsSnap.exists ? (settingsSnap.data()?.currentSeasonKey as string | undefined) : undefined;
+  if (previousSeasonKey && previousSeasonKey !== seasonKey) {
+    let deleted = 0;
+    for (let guard = 0; guard < 200; guard++) {
+      const oldSnap = await db
+        .collectionGroup("gw2mistsHistory")
+        .where("seasonKey", "<", previousSeasonKey)
+        .limit(500)
+        .get();
+      if (oldSnap.empty) break;
+      const batch = db.batch();
+      oldSnap.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+      deleted += oldSnap.size;
+      if (oldSnap.size < 500) break;
+    }
+    if (deleted > 0) {
+      logs.push(`Alte History-Punkte (seasonKey < ${previousSeasonKey}) gelöscht: ${deleted}.`);
+    }
+  }
+  if ((settingsSnap.exists ? settingsSnap.data()?.currentSeasonKey : undefined) !== seasonKey) {
+    await db.collection("settings").doc("system").set({ currentSeasonKey: seasonKey }, { merge: true });
+  }
+
+  return {
+    rolled: copied > 0,
+    reason: copied > 0 ? "snapshotted" : "already-snapshotted",
+    seasonKey,
+    seasonStartUtc,
+    lockoutEu,
+    copied,
+    logs,
+  };
 }
