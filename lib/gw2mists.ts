@@ -638,8 +638,9 @@ const BACKFILL_COOLDOWN_MS = 60 * 60 * 1000;
  * Rechnet fehlende akkumulierte Totals (totalKills etc.) für Sync-Runs der
  * letzten 7 Tage aus den Member-Historienpunkten nach und schreibt sie in die
  * Run-Docs (bzw. erstellt synthetische Run-Docs für Sync-Zeiten aus
- * settings.syncRunTimes, für die es noch keine Run-Doc gibt – z. B. aus der
- * Zeit vor der syncRuns-Collection). Traeger-Wert je Member/Zeitpunkt =
+ * settings.syncRunTimes UND aus den Zeitstempeln der Member-History-Punkte,
+ * für die es noch keine Run-Doc gibt – z. B. aus der Zeit vor der
+ * syncRuns-Collection). Traeger-Wert je Member/Zeitpunkt =
  * letzter Change-Punkt <= Sync-Zeitpunkt (Forward-Fill, inkl. Carry-Punkt
  * vor dem Chunk-Start). Nur manuell auslösen (Admin-Button):
  * Verarbeitung in 48h-Teilschritten, damit ein Aufruf sicher unter dem
@@ -703,9 +704,34 @@ export async function backfillAccumulatedActivity(
       if (t !== null) runsByTs.set(t, { ref: doc.ref, hasTotals: typeof doc.data().totalKills === "number" });
     }
 
+    // History-Zeitstempel als zusätzliche Sync-Zeiten-Quelle: Punkte aus der
+    // Zeit vor syncRuns/syncRunTimes tragen ihre checkedAt als ts – daraus
+    // lassen sich auch jene Stunden synthetisch nachrechnen. Die geladenen
+    // Punkte werden unten für den Ziel-Chunk wiederverwendet (kein Doppel-Read).
+    type HistPoint = { t: number; kills: number | null; status: string };
+    const historyPointsByMember = new Map<string, HistPoint[]>();
+    const historyTimesSet = new Set<number>();
+    const allWindowPointsSnap = await db
+      .collectionGroup("gw2mistsHistory")
+      .where("ts", ">=", new Date(windowStart))
+      .orderBy("ts", "asc")
+      .select("ts", "kills", "status")
+      .get();
+    for (const doc of allWindowPointsSnap.docs) {
+      const memberId = doc.ref.parent.parent?.id;
+      const t = parseCheckedAt(doc.data().ts);
+      if (memberId && t !== null) {
+        const arr = historyPointsByMember.get(memberId) ?? [];
+        arr.push({ t, kills: (doc.data().kills ?? null) as number | null, status: String(doc.data().status || "") });
+        historyPointsByMember.set(memberId, arr);
+        historyTimesSet.add(t);
+      }
+    }
+
     const allSyncTimes = [...new Set([
       ...[...runsByTs.keys()],
       ...syncRunTimes.map((t) => parseCheckedAt(t)).filter((t): t is number => t !== null && t >= windowStart && t <= now),
+      ...[...historyTimesSet].filter((t) => t <= now),
     ])].sort((a, b) => a - b);
 
     let hasMoreMissing = false;
@@ -774,7 +800,6 @@ export async function backfillAccumulatedActivity(
     const memberIds = membersSnap.docs.map((d) => d.id);
     const registeredPlayers = memberIds.length;
 
-    type HistPoint = { t: number; kills: number | null; status: string };
     const pointsByMember = new Map<string, HistPoint[]>();
     const addPoint = (memberId: string, point: HistPoint) => {
       const arr = pointsByMember.get(memberId) ?? [];
@@ -782,19 +807,10 @@ export async function backfillAccumulatedActivity(
       pointsByMember.set(memberId, arr);
     };
 
-    const windowPointsSnap = await db
-      .collectionGroup("gw2mistsHistory")
-      .where("ts", ">=", new Date(chunkStart))
-      .where("ts", "<=", new Date(chunkEnd))
-      .orderBy("ts", "asc")
-      .select("ts", "kills", "status")
-      .get();
-    for (const doc of windowPointsSnap.docs) {
-      const memberId = doc.ref.parent.parent?.id;
-      const t = parseCheckedAt(doc.data().ts);
-      if (memberId && t !== null) {
-        addPoint(memberId, { t, kills: (doc.data().kills ?? null) as number | null, status: String(doc.data().status || "") });
-      }
+    // Fenster-Punkte des Ziel-Chunks aus dem Prescan laden (kein zweiter Read)
+    for (const [memberId, points] of historyPointsByMember) {
+      const inChunk = points.filter((p) => p.t >= chunkStart && p.t <= chunkEnd);
+      if (inChunk.length > 0) pointsByMember.set(memberId, [...inChunk]);
     }
 
     // Carry-Punkt je Member (letzter Punkt vor dem Fenster)
