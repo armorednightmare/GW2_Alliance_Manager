@@ -39,6 +39,7 @@
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 2rem;
+  align-items: stretch;
 }
 
 @media (max-width: 900px) {
@@ -127,11 +128,21 @@
   padding: 1.5rem;
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+  /* Volle Höhe der linken Spalte (Chart + Alarm), Einträge füllen die Höhe */
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
 }
 
 .history-list {
   list-style: none;
   padding: 0;
+  margin: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .history-list li {

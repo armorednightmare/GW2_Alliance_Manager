@@ -240,10 +240,10 @@ export default function DashboardClient({
         </Link>
       </div>
 
-      <AccumulatedActivityChart points={accumulatedActivity} t={t} lang={lang} />
-
       <div className="dashboard-grid">
         <div className="panels-column">
+          <AccumulatedActivityChart points={accumulatedActivity} t={t} lang={lang} />
+
           <div className={`alert-panel ${dangerMembers.length === 0 ? 'success' : ''}`}>
             <h2>
               {dangerMembers.length === 0 ? '✅' : '⚠️'} {t("wvwAlarm")} ({dangerMembers.length})
