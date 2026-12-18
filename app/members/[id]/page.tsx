@@ -9,6 +9,61 @@ import { canEditMember, AuthUser, canSeeRank } from "@/lib/permissions";
 import { sanitizeData } from "@/lib/utils";
 import MemberDetailClient from "./MemberDetailClient";
 
+/**
+ * Generiert aus Change-Punkten + globalen Sync-Zeiten eine virtuelle
+ * Stufen-Serie (Forward-Fill): Jede Sync-Zeit bekommt den Wert des letzten
+ * Änderungspunkts davor – "+0"-Punkte zeigen also, dass Syncs stattfanden,
+ * auch wenn sich die Kills nicht geändert haben. Ohne Sync-Zeiten (Altbestand)
+ * bleiben die Punkte unverändert (isChange überall true).
+ */
+function buildVirtualHistoryPoints(changePoints: any[], syncTimesRaw: string[], cutoffMs: number) {
+  const toMs = (v: any): number | null => {
+    const n = new Date(v).getTime();
+    return isNaN(n) ? null : n;
+  };
+
+  const byTs = new Map<number, any>();
+  for (const p of changePoints) {
+    const t = toMs(p.ts || p.checkedAt);
+    if (t !== null) byTs.set(t, p);
+  }
+  const sorted = [...byTs.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([t, p]) => ({ ...p, _t: t }));
+
+  const toPoint = (p: any, eventTime: number, isChange: boolean) => ({
+    id: p.id,
+    ts: new Date(eventTime).toISOString(),
+    status: p.status,
+    kills: p.kills,
+    matchedStat: p.matchedStat ?? null,
+    matchedValue: p.matchedValue ?? null,
+    checkedAt: p.checkedAt,
+    isChange,
+  });
+
+  const syncTs = [...new Set(syncTimesRaw.map(toMs).filter((t): t is number => t !== null))].sort(
+    (a, b) => a - b
+  );
+  if (syncTs.length === 0) {
+    return sorted.filter((p) => p._t >= cutoffMs).map((p) => toPoint(p, p._t, true));
+  }
+
+  const eventTimes = [...new Set([...syncTs, ...sorted.map((p) => p._t)])]
+    .filter((t) => t >= cutoffMs)
+    .sort((a, b) => a - b);
+
+  const virtual: ReturnType<typeof toPoint>[] = [];
+  let idx = -1;
+  for (const t of eventTimes) {
+    while (idx + 1 < sorted.length && sorted[idx + 1]._t <= t) idx++;
+    if (idx < 0) continue;
+    const change = sorted[idx];
+    virtual.push(toPoint(change, t, change._t === t));
+  }
+  return virtual;
+}
+
 
 export default async function MemberDetailPage({ params }: { params: { id: string } }) {
   const memberDoc = await db.collection("members").doc(params.id).get();
@@ -91,18 +146,37 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
     }
   }
 
-  // GW2Mists hourly history (last 7 days) for the profile chart – loaded only
-  // after the visibility check above, and only on profile views (on demand).
+  // GW2Mists history for the profile chart – loaded only after the visibility
+  // check above, and only on profile views (on demand). Fenster: letzte
+  // 7 Tage Change-Punkte plus der letzte Punkt davor (Carry-Seed für die
+  // virtuellen +0-Sync-Punkte) und die globalen Sync-Zeiten aus den Settings.
   const gw2mistsHistoryCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const gw2mistsHistorySnap = await memberDoc.ref
-    .collection("gw2mistsHistory")
-    .where("ts", ">=", gw2mistsHistoryCutoff)
-    .orderBy("ts", "asc")
-    .limit(168)
-    .select("ts", "status", "kills", "matchedStat", "matchedValue", "checkedAt")
-    .get();
+  const historySelect = ["ts", "status", "kills", "matchedStat", "matchedValue", "checkedAt", "seasonKey"];
+  const [gw2mistsHistorySnap, gw2mistsCarrySnap] = await Promise.all([
+    memberDoc.ref
+      .collection("gw2mistsHistory")
+      .where("ts", ">=", gw2mistsHistoryCutoff)
+      .orderBy("ts", "asc")
+      .limit(168)
+      .select(...historySelect)
+      .get(),
+    memberDoc.ref
+      .collection("gw2mistsHistory")
+      .where("ts", "<", gw2mistsHistoryCutoff)
+      .orderBy("ts", "desc")
+      .limit(1)
+      .select(...historySelect)
+      .get(),
+  ]);
+  const rawHistoryPoints = [
+    ...gw2mistsCarrySnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+    ...gw2mistsHistorySnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+  ];
+  const gw2mistsSyncTimes: string[] = Array.isArray(settings?.syncRunTimes)
+    ? settings.syncRunTimes.filter((t: unknown): t is string => typeof t === "string")
+    : [];
   const sanitizedGw2mistsHistory = sanitizeData(
-    gw2mistsHistorySnap.docs.map((doc) => ({ id: doc.id, ...doc.data() }))
+    buildVirtualHistoryPoints(rawHistoryPoints, gw2mistsSyncTimes, gw2mistsHistoryCutoff.getTime())
   );
 
   const manualRolesSnapshot = await db.collection("roles").orderBy("name", "asc").get();

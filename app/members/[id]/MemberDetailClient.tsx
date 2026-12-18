@@ -156,14 +156,30 @@ function KillsHistoryChart({ points, t, lang }: any) {
   const y = (kills: number) =>
     PAD.t + (1 - (kills - domainMin) / Math.max(domainMax - domainMin, 1)) * (H - PAD.t - PAD.b);
 
-  // Line segments break on gaps > 2h (e.g. skipped NO_DATA hours).
+  // Virtuelle +0-Punkte (isChange=false) ergeben eine Stufenlinie
+  // (horizontal bis zum nächsten Sync, dann senkrecht zum neuen Wert);
+  // ohne virtuelle Punkte (Altbestand) wie bisher eine einfache Linie.
+  // Segmente brechen bei Lücken > 2h (z.B. Sync-Ausfall / NO_DATA-Stunden).
+  const hasVirtual = visible.some((p: any) => p.isChange === false);
   let path = "";
-  let prevTime: number | null = null;
-  visible.forEach((p: any, i: number) => {
-    const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
-    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.kills)).toFixed(1)} `;
-    prevTime = times[i];
-  });
+  if (hasVirtual) {
+    visible.forEach((p: any, i: number) => {
+      const xx = x(times[i]).toFixed(1);
+      const yy = y(Number(p.kills)).toFixed(1);
+      if (i === 0 || times[i] - times[i - 1] > 2 * 60 * 60 * 1000) {
+        path += `M${xx},${yy} `;
+      } else {
+        path += `L${xx},${y(Number(visible[i - 1].kills)).toFixed(1)} L${xx},${yy} `;
+      }
+    });
+  } else {
+    let prevTime: number | null = null;
+    visible.forEach((p: any, i: number) => {
+      const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
+      path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.kills)).toFixed(1)} `;
+      prevTime = times[i];
+    });
+  }
 
   const tickFractions = [0, 0.25, 0.5, 0.75, 1];
   const xTickTimes = tickFractions.map((f) => minT + f * (maxT - minT));
@@ -210,7 +226,8 @@ function KillsHistoryChart({ points, t, lang }: any) {
           <line className="season-chart-hoverline" x1={x(hoveredTime)} y1={PAD.t} x2={x(hoveredTime)} y2={y(domainMin)} />
         )}
         <path className="season-chart-line" d={path} />
-        {visible.map((p: any, i: number) => (
+        {visible.map((p: any, i: number) =>
+          p.isChange === false ? null : (
           <circle
             key={p.id || i}
             className={hoveredIndex === i ? "season-chart-point season-chart-point-active" : "season-chart-point"}
@@ -228,7 +245,8 @@ function KillsHistoryChart({ points, t, lang }: any) {
               {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.kills).toLocaleString(locale)} Kills (${statusLabel(p.status)})`}
             </title>
           </circle>
-        ))}
+          )
+        )}
         {xTickTimes.map((tickTime, i) => (
           <text
             key={i}
