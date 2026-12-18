@@ -18,8 +18,27 @@ import MemberDetailClient from "./MemberDetailClient";
  */
 function buildVirtualHistoryPoints(changePoints: any[], syncTimesRaw: string[], cutoffMs: number) {
   const toMs = (v: any): number | null => {
-    const n = new Date(v).getTime();
-    return isNaN(n) ? null : n;
+    if (v === null || v === undefined) return null;
+    if (v instanceof Date) {
+      const n = v.getTime();
+      return isNaN(n) ? null : n;
+    }
+    if (typeof v === "number") return isNaN(v) ? null : v;
+    if (typeof v === "string") {
+      const n = new Date(v).getTime();
+      return isNaN(n) ? null : n;
+    }
+    // Firestore Timestamp (aus doc.data() noch nicht sanitized)
+    if (typeof v === "object") {
+      if (typeof v.toDate === "function") {
+        const d = v.toDate();
+        return d instanceof Date && !isNaN(d.getTime()) ? d.getTime() : null;
+      }
+      if (typeof v.seconds === "number") {
+        return v.seconds * 1000 + Math.floor((v.nanoseconds || 0) / 1e6);
+      }
+    }
+    return null;
   };
 
   const byTs = new Map<number, any>();
@@ -177,8 +196,9 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
   const gw2mistsSyncTimes: string[] = Array.isArray(settings?.syncRunTimes)
     ? settings.syncRunTimes.filter((t: unknown): t is string => typeof t === "string")
     : [];
+  // Erst sanitizen (Firestore-Timestamps -> ISO-Strings), dann virtuell generieren.
   const sanitizedGw2mistsHistory = sanitizeData(
-    buildVirtualHistoryPoints(rawHistoryPoints, gw2mistsSyncTimes, gw2mistsHistoryCutoff.getTime())
+    buildVirtualHistoryPoints(sanitizeData(rawHistoryPoints), gw2mistsSyncTimes, gw2mistsHistoryCutoff.getTime())
   );
 
   const manualRolesSnapshot = await db.collection("roles").orderBy("name", "asc").get();
