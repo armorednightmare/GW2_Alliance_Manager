@@ -1,5 +1,5 @@
 import { db } from "./firebase-admin";
-import { createJobRunId, withJob } from "./job-log";
+import { createJobRunId, logJobEvent, withJob } from "./job-log";
 import { deriveSeasonStartUtc, fetchLockoutEu } from "./season";
 
 export type Gw2MistsStat =
@@ -595,7 +595,41 @@ export interface AccumulatedBackfillResult {
   updated: number;
   created: number;
   skipped: boolean;
+  /** Weitere fehlende Abschnitte vorhanden – der nächste Chunk kann automatisch angestoßen werden. */
+  hasMoreMissing: boolean;
   logs: string[];
+}
+
+/**
+ * Stößt den nächsten Backfill-Teilschritt als eigenen HTTP-Request an denselben
+ * Endpunkt an (fire-and-forget). Jeder Schritt läuft in seinem eigenen Request
+ * unter dem Timeout; die Kette ist durch die endliche Chunk-Anzahl begrenzt und
+ * stoppt bei einem Fehler (kein Scheduling im Fehlerpfad). Schlägt das
+ * Scheduling fehl (fehlende Env), bleibt der Fortschritt in den fehlenden
+ * Totals sichtbar und der nächste manuelle Klick setzt ihn fort.
+ */
+function scheduleNextBackfillChunk(runId: string, baseUrl?: string): void {
+  try {
+    const secret = process.env.CRON_SECRET;
+    const base = (baseUrl || process.env.NEXTAUTH_URL)?.replace(/\/+$/, "");
+    if (!secret || !base) {
+      logJobEvent({
+        job: "cron/accumulated-backfill",
+        runId,
+        phase: "error",
+        error: "Cannot schedule next chunk: CRON_SECRET/NEXTAUTH_URL missing – click again to continue manually",
+      });
+      return;
+    }
+    void fetch(`${base}/api/cron/accumulated-backfill`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}` },
+    }).catch(() => {
+      // Fehler wird beim nächsten manuellen Klick sichtbar (Fortschritt ist persistiert).
+    });
+  } catch {
+    // Scheduling ist Best-Effort; Fortschritt steht in den Docs.
+  }
 }
 
 const BACKFILL_COOLDOWN_MS = 60 * 60 * 1000;
@@ -607,20 +641,21 @@ const BACKFILL_COOLDOWN_MS = 60 * 60 * 1000;
  * settings.syncRunTimes, für die es noch keine Run-Doc gibt – z. B. aus der
  * Zeit vor der syncRuns-Collection). Traeger-Wert je Member/Zeitpunkt =
  * letzter Change-Punkt <= Sync-Zeitpunkt (Forward-Fill, inkl. Carry-Punkt
- * vor dem Chunk-Start). Nur manuell auslösen (Admin-Button, force):
- * Verarbeitung in 48h-Teilschritten mit fortsetzbarem Cursor
- * (accumulatedBackfillCursor), damit ein Aufruf sicher unter dem
- * Request-Timeout bleibt. Ohne force nur für Runs ohne Totals, mit
- * 1h-Cooldown (lastAccumulatedBackfillAt); nach einem Teilschritt erneut
- * aufrufen, bis die Logs "abgeschlossen" melden.
+ * vor dem Chunk-Start). Nur manuell auslösen (Admin-Button):
+ * Verarbeitung in 48h-Teilschritten, damit ein Aufruf sicher unter dem
+ * Request-Timeout bleibt. Ohne force werden vollständige Abschnitte per
+ * Prescan übersprungen und nur Fehlendes geschrieben (Fortschritt =
+ * fehlende Totals selbst); der Button nutzt bypassCooldown statt force.
+ * Mit force läuft ein kompletter Durchlauf per Cursor
+ * (accumulatedBackfillCursor) inkl. Neuberechnung vorhandener Totals.
  */
 export async function backfillAccumulatedActivity(
-  opts: { force?: boolean; runId?: string } = {}
+  opts: { force?: boolean; bypassCooldown?: boolean; runId?: string; baseUrl?: string } = {}
 ): Promise<AccumulatedBackfillResult> {
   const runId = opts.runId ?? createJobRunId();
   const force = opts.force ?? false;
 
-  return withJob("cron/accumulated-backfill", runId, async (): Promise<AccumulatedBackfillResult> => {
+  const result = await withJob("cron/accumulated-backfill", runId, async (): Promise<AccumulatedBackfillResult> => {
     const logs: string[] = [];
     const now = Date.now();
     const windowStart = now - 7 * 24 * 60 * 60 * 1000;
@@ -628,57 +663,96 @@ export async function backfillAccumulatedActivity(
     const settingsSnap = await db.collection("settings").doc("system").get();
     const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
     const lastAttemptMs = parseCheckedAt(settingsData?.lastAccumulatedBackfillAt);
-    if (!force && lastAttemptMs !== null && now - lastAttemptMs < BACKFILL_COOLDOWN_MS) {
+    if (!force && !opts.bypassCooldown && lastAttemptMs !== null && now - lastAttemptMs < BACKFILL_COOLDOWN_MS) {
       logs.push("Accumulated-Backfill übersprungen (Cooldown 1h seit letztem Versuch).");
-      return { updated: 0, created: 0, skipped: true, logs };
+      return { updated: 0, created: 0, skipped: true, hasMoreMissing: false, logs };
     }
     await db.collection("settings").doc("system").set({ lastAccumulatedBackfillAt: new Date() }, { merge: true });
 
     // Schrittweiser Fortschritt (Timeout-sicher): 48h-Chunks über das 7-Tage-
-    // Fenster, Cursor in den Settings. Jeder Aufruf verarbeitet genau einen
-    // Chunk; der nächste Klick setzt am Cursor fort, nach dem letzten Chunk
-    // wird der Cursor zurückgesetzt (neuer Durchlauf ab Fensteranfang).
+    // Fenster. Ohne force wird der erste unvollständige Chunk gesucht
+    // (vollständige Chunks werden in derselben Anfrage übersprungen, nur
+    // Fehlendes wird geschrieben); mit force sequenziell per Cursor.
     const CHUNK_MS = 48 * 60 * 60 * 1000;
     const cursorMs = parseCheckedAt(settingsData?.accumulatedBackfillCursor);
-    const chunkStart =
+    let chunkStart =
       cursorMs !== null && cursorMs > windowStart && cursorMs < now ? cursorMs : windowStart;
-    const chunkEnd = Math.min(chunkStart + CHUNK_MS, now);
-    const isFinalChunk = chunkEnd >= now;
-    logs.push(
-      `Backfill-Teilschritt: ${new Date(chunkStart).toISOString()} bis ${new Date(chunkEnd).toISOString()}${cursorMs !== null && cursorMs > windowStart ? " (Cursor fortgesetzt)" : ""}.`
-    );
+    let chunkEnd = Math.min(chunkStart + CHUNK_MS, now);
+    let isFinalChunk = chunkEnd >= now;
     const persistCursor = async () => {
-      await db
-        .collection("settings")
-        .doc("system")
-        .set({ accumulatedBackfillCursor: isFinalChunk ? null : new Date(chunkEnd) }, { merge: true });
+      if (force) {
+        await db
+          .collection("settings")
+          .doc("system")
+          .set({ accumulatedBackfillCursor: isFinalChunk ? null : new Date(chunkEnd) }, { merge: true });
+      } else if (settingsData?.accumulatedBackfillCursor !== undefined) {
+        // Fortschritt ergibt sich aus den fehlenden Totals selbst – Cursor obsolet.
+        await db.collection("settings").doc("system").set({ accumulatedBackfillCursor: null }, { merge: true });
+      }
     };
 
     const syncRunTimes: string[] = Array.isArray(settingsData?.syncRunTimes)
       ? settingsData.syncRunTimes.filter((t: unknown): t is string => typeof t === "string")
       : [];
 
-    // Bestehende Runs im Chunk (für Updates + ihre Zeitstempel)
-    const runsSnap = await db.collection("syncRuns").where("ts", ">=", new Date(chunkStart)).where("ts", "<=", new Date(chunkEnd)).orderBy("ts", "asc").get();
+    // Bestehende Runs im Gesamtfenster (für Updates + ihre Zeitstempel + Prescan)
+    const runsSnap = await db.collection("syncRuns").where("ts", ">=", new Date(windowStart)).orderBy("ts", "asc").get();
     const runsByTs = new Map<number, { ref: FirebaseFirestore.DocumentReference; hasTotals: boolean }>();
     for (const doc of runsSnap.docs) {
       const t = parseCheckedAt(doc.data().ts);
       if (t !== null) runsByTs.set(t, { ref: doc.ref, hasTotals: typeof doc.data().totalKills === "number" });
     }
 
-    const syncTimes = [...new Set([
+    const allSyncTimes = [...new Set([
       ...[...runsByTs.keys()],
-      ...syncRunTimes.map((t) => parseCheckedAt(t)).filter((t): t is number => t !== null && t >= chunkStart && t <= chunkEnd),
+      ...syncRunTimes.map((t) => parseCheckedAt(t)).filter((t): t is number => t !== null && t >= windowStart && t <= now),
     ])].sort((a, b) => a - b);
+
+    let hasMoreMissing = false;
+    if (!force) {
+      // Unvollständige 48h-Abschnitte sammeln – vollständige werden in dieser
+      // Anfrage übersprungen, ohne Member-Punkte zu laden. Verarbeitet wird
+      // nur der erste unvollständige; ob danach noch weitere fehlen, steuert
+      // die Selbst-Fortsetzung (scheduleNextBackfillChunk).
+      const incompleteStarts: number[] = [];
+      for (let cs = windowStart; cs < now; cs += CHUNK_MS) {
+        const ce = Math.min(cs + CHUNK_MS, now);
+        const inChunk = allSyncTimes.filter((t) => t >= cs && (ce >= now ? t <= ce : t < ce));
+        const incomplete = inChunk.some((t) => {
+          const run = runsByTs.get(t);
+          return !run || !run.hasTotals;
+        });
+        if (incomplete) incompleteStarts.push(cs);
+      }
+      if (incompleteStarts.length === 0) {
+        await persistCursor();
+        logs.push("Alle Sync-Runs im Fenster haben bereits Totals – Backfill abgeschlossen.");
+        return { updated: 0, created: 0, skipped: false, hasMoreMissing: false, logs };
+      }
+      chunkStart = incompleteStarts[0];
+      chunkEnd = Math.min(chunkStart + CHUNK_MS, now);
+      isFinalChunk = chunkEnd >= now;
+      hasMoreMissing = incompleteStarts.length > 1;
+      logs.push(
+        `Backfill-Teilschritt (fehlend): ${new Date(chunkStart).toISOString()} bis ${new Date(chunkEnd).toISOString()}.`
+      );
+    } else {
+      hasMoreMissing = !isFinalChunk;
+      logs.push(
+        `Backfill-Teilschritt (Force): ${new Date(chunkStart).toISOString()} bis ${new Date(chunkEnd).toISOString()}${cursorMs !== null && cursorMs > windowStart ? " (Cursor fortgesetzt)" : ""}.`
+      );
+    }
+
+    const syncTimes = allSyncTimes.filter((t) => t >= chunkStart && t <= chunkEnd);
 
     if (syncTimes.length === 0) {
       await persistCursor();
       logs.push(
         isFinalChunk
           ? "Keine Sync-Zeiten in diesem Teilschritt – Backfill abgeschlossen."
-          : "Keine Sync-Zeiten in diesem Teilschritt – erneut klicken für den nächsten Abschnitt."
+          : "Keine Sync-Zeiten in diesem Teilschritt – nächster Abschnitt wird automatisch angestoßen."
       );
-      return { updated: 0, created: 0, skipped: false, logs };
+      return { updated: 0, created: 0, skipped: false, hasMoreMissing: hasMoreMissing || (force && !isFinalChunk), logs };
     }
 
     const needsWork = force || syncTimes.some((t) => {
@@ -690,9 +764,9 @@ export async function backfillAccumulatedActivity(
       logs.push(
         isFinalChunk
           ? "Alle Sync-Runs im Fenster haben bereits Totals – Backfill abgeschlossen."
-          : "In diesem Teilschritt bereits alle Totals vorhanden – erneut klicken für den nächsten Abschnitt."
+          : "In diesem Teilschritt bereits alle Totals vorhanden – nächster Abschnitt wird automatisch angestoßen."
       );
-      return { updated: 0, created: 0, skipped: false, logs };
+      return { updated: 0, created: 0, skipped: false, hasMoreMissing, logs };
     }
 
     // Aktive Member (Population + Carry-Abfrage) und Fenster-Punkte aller Member
@@ -800,8 +874,13 @@ export async function backfillAccumulatedActivity(
 
     logs.push(
       `Accumulated-Backfill${isFinalChunk ? " abgeschlossen" : " (Teilschritt)"}: ${updated} Runs aktualisiert, ${created} synthetische Runs erstellt.` +
-        (isFinalChunk ? "" : " Für den Rest erneut klicken.")
+        (isFinalChunk ? "" : " Nächster Abschnitt wird automatisch angestoßen.")
     );
-    return { updated, created, skipped: false, logs };
+    return { updated, created, skipped: false, hasMoreMissing, logs };
   });
+
+  if (result.hasMoreMissing) {
+    scheduleNextBackfillChunk(runId, opts.baseUrl);
+  }
+  return result;
 }

@@ -465,7 +465,15 @@ export async function triggerAccumulatedBackfill() {
   await requireAdmin();
 
   const { backfillAccumulatedActivity } = await import("@/lib/gw2mists");
-  const result = await backfillAccumulatedActivity({ force: true });
+  // Nur fehlende Totals nachberechnen (vollständige Abschnitte werden übersprungen),
+  // Cooldown für den manuellen Klick umgehen. baseUrl aus den Request-Headern,
+  // damit die Selbst-Fortsetzung (Folge-Chunks per HTTP) die eigene App erreicht.
+  const { headers } = await import("next/headers");
+  const host = (await headers()).get("x-forwarded-host") || (await headers()).get("host");
+  const result = await backfillAccumulatedActivity({
+    bypassCooldown: true,
+    baseUrl: host ? `https://${host}` : undefined,
+  });
   revalidatePath("/");
   revalidatePath("/admin");
   revalidateTag("members");
