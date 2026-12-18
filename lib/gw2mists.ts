@@ -500,6 +500,19 @@ export async function syncGw2MistsActivity(
     prev.matchedStat !== activity.matchedStat ||
     prev.matchedValue !== activity.matchedValue;
 
+  // Aggregierte Aktivität aller registrierten (ACTIVE) Spieler fürs Dashboard:
+  // effektiver Stand je Member = neues Ergebnis dieses Laufs, sonst der
+  // vorherige Stand (z. B. übersprungene frische NO_DATA-Spieler).
+  let totalKills = 0;
+  let killsActivePlayers = 0;
+  let knownPlayers = 0;
+  for (const m of members) {
+    const eff = results.get(m.id) ?? m.gw2mistsActivity;
+    if (!eff) continue;
+    knownPlayers++;
+    if (eff.status === "ACTIVE") killsActivePlayers++;
+    if (typeof eff.kills === "number") totalKills += eff.kills;
+  }
   let historyWrites = 0;
   await withJob("cron/gw2mists-persist", runId, async () => {
     // Kanonische Sync-Run-Doc (einmal pro Lauf): Zeit/Zähler als eine Wahrheit,
@@ -550,10 +563,18 @@ export async function syncGw2MistsActivity(
       status: "ok",
       membersChecked: entries.length,
       historyWrites,
+      // Akkumulierte Aktivität aller registrierten Spieler (Dashboard-Graph, stündlich)
+      totalKills,
+      killsActivePlayers,
+      knownPlayers,
+      registeredPlayers: members.length,
     });
   }, { entries: entries.length });
   logs.push(
     `History-Punkte: ${historyWrites} geschrieben (nur Änderungen), ${entries.length - historyWrites} unverändert ausgelassen.`
+  );
+  logs.push(
+    `Aggregiert: ${totalKills.toLocaleString("de-DE")} Season-Kills über ${knownPlayers} bekannte Spieler (im Sync-Run gespeichert).`
   );
 
   const activeCount = entries.filter(([, a]) => a.status === "ACTIVE").length;
