@@ -151,7 +151,9 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
   // 7 Tage Change-Punkte plus der letzte Punkt davor (Carry-Seed für die
   // virtuellen +0-Sync-Punkte) und die globalen Sync-Zeiten aus den Settings.
   const gw2mistsHistoryCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const historySelect = ["ts", "status", "kills", "matchedStat", "matchedValue", "checkedAt", "seasonKey"];
+  // syncRef wird bewusst nicht selektiert: Das Diagramm dereferenziert die
+  // Run-Docs nicht (Sync-Zeiten kommen aus settings.syncRunTimes, 1 Read).
+  const historySelect = ["ts", "status", "kills", "matchedStat", "matchedValue"];
   const [gw2mistsHistorySnap, gw2mistsCarrySnap] = await Promise.all([
     memberDoc.ref
       .collection("gw2mistsHistory")

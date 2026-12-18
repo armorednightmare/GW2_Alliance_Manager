@@ -33,8 +33,8 @@ export interface SyncGw2MistsOptions {
   force?: boolean;
   /** Optional: Run-ID des umgebenden Jobs (Cron-Route), sonst wird eine neue erzeugt. */
   runId?: string;
-  /** Optional: Season-Key (Freitag-Datum) des umgebenden Cron-Laufs, sonst wird er aus dem Lockout abgeleitet. */
-  seasonKey?: string;
+  /** Optional: nächste Season-Grenze (ISO) des umgebenden Cron-Laufs, sonst wird sie aus dem Lockout abgeleitet. */
+  seasonStartUtc?: string;
 }
 
 interface Gw2MistsRow {
@@ -406,6 +406,9 @@ export async function syncGw2MistsActivity(
   const existingSyncTimes: string[] = Array.isArray(settingsData?.syncRunTimes)
     ? settingsData.syncRunTimes.filter((t: unknown): t is string => typeof t === "string")
     : [];
+  const existingSeasonStarts: string[] = Array.isArray(settingsData?.seasonStarts)
+    ? settingsData.seasonStarts.filter((s: unknown): s is string => typeof s === "string")
+    : [];
 
   // Full-hour bucket gate: höchstens ein erfolgreicher Lauf pro UTC-Stunde.
   // Wird erst im Persist-Schritt gesetzt, ein Fehlschlag erlaubt Retry in derselben Stunde.
@@ -420,7 +423,6 @@ export async function syncGw2MistsActivity(
       id: doc.id,
       accountName: String(doc.data().accountName || "").trim(),
       gw2mistsActivity: (doc.data().gw2mistsActivity ?? null) as Gw2MistsActivity | null,
-      prevSeasonKey: (doc.data().prevSeasonKey ?? null) as string | null,
     }))
     .filter((m) => m.accountName.length > 0);
 
@@ -429,14 +431,14 @@ export async function syncGw2MistsActivity(
     return logs;
   }
 
-  // Season-Key für History-Punkte: von der Route übergeben oder aus dem
-  // Lockout ableiten (Fallback: bekannter prevSeasonKey eines Members).
-  let seasonKey = options.seasonKey;
-  if (!seasonKey) {
+  // Nächste Season-Grenze (für den Seed der Grenzliste, falls noch leer):
+  // von der Route übergeben oder aus dem Lockout ableiten.
+  let upcomingSeasonStartUtc = options.seasonStartUtc;
+  if (!upcomingSeasonStartUtc) {
     try {
-      seasonKey = deriveSeasonStartUtc(await fetchLockoutEu()).toISOString().slice(0, 10);
+      upcomingSeasonStartUtc = deriveSeasonStartUtc(await fetchLockoutEu()).toISOString();
     } catch {
-      seasonKey = members.find((m) => m.prevSeasonKey)?.prevSeasonKey ?? checkedAt.slice(0, 10);
+      upcomingSeasonStartUtc = undefined;
     }
   }
 
@@ -500,6 +502,11 @@ export async function syncGw2MistsActivity(
 
   let historyWrites = 0;
   await withJob("cron/gw2mists-persist", runId, async () => {
+    // Kanonische Sync-Run-Doc (einmal pro Lauf): Zeit/Zähler als eine Wahrheit,
+    // History-Punkte verlinken per syncRef darauf statt Zeiten zu duplizieren.
+    // ts am Punkt bleibt als Abfrage-/Ordnungsfeld (Firestore kann nicht über Referenzen ordnen).
+    const syncRunRef = db.collection("syncRuns").doc(`${hourBucket}-${runId}`);
+
     for (let i = 0; i < entries.length; i += 250) {
       const batch = db.batch();
       for (const [memberId, activity] of entries.slice(i, i + 250)) {
@@ -515,8 +522,7 @@ export async function syncGw2MistsActivity(
             kills: activity.kills,
             matchedStat: activity.matchedStat,
             matchedValue: activity.matchedValue,
-            checkedAt: activity.checkedAt,
-            seasonKey,
+            syncRef: syncRunRef,
           });
         }
       }
@@ -529,9 +535,22 @@ export async function syncGw2MistsActivity(
         lastGw2MistsHour: hourBucket,
         // Globale Sync-Zeiten (FIFO-Cap), um +0-Punkte beim Abruf exakt reproduzieren zu können.
         syncRunTimes: [...existingSyncTimes, checkedAt].slice(-4500),
+        // Erste bekannte Season-Grenze seeden (nächster Start aus dem Lockout).
+        ...(existingSeasonStarts.length === 0 && upcomingSeasonStartUtc
+          ? { seasonStarts: [upcomingSeasonStartUtc] }
+          : {}),
       },
       { merge: true }
     );
+
+    await syncRunRef.set({
+      ts: new Date(checkedAt),
+      hourBucket,
+      runId,
+      status: "ok",
+      membersChecked: entries.length,
+      historyWrites,
+    });
   }, { entries: entries.length });
   logs.push(
     `History-Punkte: ${historyWrites} geschrieben (nur Änderungen), ${entries.length - historyWrites} unverändert ausgelassen.`

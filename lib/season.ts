@@ -36,6 +36,42 @@ export function deriveSeasonStartUtc(lockout: Date): Date {
   return start;
 }
 
+/** Annahme für temporäre Season-Grenzen, falls ein Rollover nicht beobachtet wurde. */
+export const DEFAULT_SEASON_DAYS = 28;
+
+/**
+ * Löst die tatsächlichen Season-Starts (aus settings.seasonStarts) zu einer
+ * vollständigen Grenzliste auf: Lücken zwischen echten Grenzen werden im
+ * DEFAULT_SEASON_DAYS-Raster mit temporären Grenzen gefüllt, vor der ersten
+ * echten Grenze wird rückwärts und ab der letzten echten Grenze bis "jetzt"
+ * vorwärts aufgefüllt. Die Zuordnung Punkt→Season ist damit eine reine
+ * Funktion aus Punkt-ts + Grenzliste und korrigiert sich automatisch,
+ * sobald eine echte Grenze nachgetragen wird.
+ */
+export function resolveSeasonBoundaries(actualStarts: string[], now: Date = new Date()): Date[] {
+  const actualMs = [...new Set(
+    actualStarts
+      .map((s) => new Date(s).getTime())
+      .filter((t) => !isNaN(t))
+  )].sort((a, b) => a - b);
+  if (actualMs.length === 0) return [];
+
+  const stepMs = DEFAULT_SEASON_DAYS * 24 * 60 * 60 * 1000;
+  const boundaries = new Set<number>(actualMs);
+
+  for (let i = 0; i < actualMs.length - 1; i++) {
+    for (let t = actualMs[i] + stepMs; t < actualMs[i + 1]; t += stepMs) boundaries.add(t);
+  }
+  for (let t = actualMs[actualMs.length - 1] + stepMs; t <= now.getTime(); t += stepMs) {
+    boundaries.add(t);
+  }
+  for (let t = actualMs[0] - stepMs, n = 0; n < 20; n++, t -= stepMs) {
+    boundaries.add(t);
+  }
+
+  return [...boundaries].sort((a, b) => a - b).map((t) => new Date(t));
+}
+
 export async function fetchLockoutEu(): Promise<Date> {
   const res = await fetch(LOCKOUT_URL, { cache: "no-store" });
   if (!res.ok) {
@@ -111,16 +147,29 @@ export async function checkSeasonRollover(
   }
 
   // Retention der Change-Point-Historie: Nur aktuelle + vorherige Season
-  // behalten. Die vorherige Season ist der zuletzt gesetzte currentSeasonKey;
-  // alles mit kleinerem seasonKey wird einmalig beim Rollover gelöscht.
+  // behalten. Die neue Grenze wird als echte Season-Startzeit festgehalten;
+  // gelöscht wird alles mit ts vor dem Start der gerade beendeten Season –
+  // aber nur, wenn diese Grenze eine echte (beobachtete) ist. Temporäre
+  // (aus dem 28-Tage-Raster ergänzte) Grenzen dienen nur der Zuordnung,
+  // nie als Löschgrundlage. Gilt für Punkte und Sync-Run-Docs gleichermaßen.
   const settingsSnap = await db.collection("settings").doc("system").get();
-  const previousSeasonKey = settingsSnap.exists ? (settingsSnap.data()?.currentSeasonKey as string | undefined) : undefined;
-  if (previousSeasonKey && previousSeasonKey !== seasonKey) {
+  const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
+  const existingStarts: string[] = Array.isArray(settingsData?.seasonStarts)
+    ? settingsData.seasonStarts.filter((s: unknown): s is string => typeof s === "string")
+    : [];
+  const actualStarts = [...new Set([...existingStarts, seasonStartUtc])].sort();
+  const actualIsoSet = new Set(actualStarts.map((s) => new Date(s).toISOString()));
+
+  const boundaries = resolveSeasonBoundaries(actualStarts, seasonStart);
+  const newBoundaryIdx = boundaries.findIndex((d) => d.toISOString() === new Date(seasonStartUtc).toISOString());
+  const prevBoundary = newBoundaryIdx > 0 ? boundaries[newBoundaryIdx - 1] : undefined;
+
+  if (prevBoundary && actualIsoSet.has(prevBoundary.toISOString())) {
     let deleted = 0;
     for (let guard = 0; guard < 200; guard++) {
       const oldSnap = await db
         .collectionGroup("gw2mistsHistory")
-        .where("seasonKey", "<", previousSeasonKey)
+        .where("ts", "<", prevBoundary)
         .limit(500)
         .get();
       if (oldSnap.empty) break;
@@ -130,12 +179,31 @@ export async function checkSeasonRollover(
       deleted += oldSnap.size;
       if (oldSnap.size < 500) break;
     }
-    if (deleted > 0) {
-      logs.push(`Alte History-Punkte (seasonKey < ${previousSeasonKey}) gelöscht: ${deleted}.`);
+    let deletedRuns = 0;
+    for (let guard = 0; guard < 200; guard++) {
+      const oldRuns = await db.collection("syncRuns").where("ts", "<", prevBoundary).limit(500).get();
+      if (oldRuns.empty) break;
+      const batch = db.batch();
+      oldRuns.docs.forEach((doc) => batch.delete(doc.ref));
+      await batch.commit();
+      deletedRuns += oldRuns.size;
+      if (oldRuns.size < 500) break;
+    }
+    if (deleted > 0 || deletedRuns > 0) {
+      logs.push(
+        `Alte History vor ${prevBoundary.toISOString()} gelöscht: ${deleted} Punkte, ${deletedRuns} Sync-Runs.`
+      );
     }
   }
-  if ((settingsSnap.exists ? settingsSnap.data()?.currentSeasonKey : undefined) !== seasonKey) {
-    await db.collection("settings").doc("system").set({ currentSeasonKey: seasonKey }, { merge: true });
+
+  if (
+    settingsData?.currentSeasonKey !== seasonKey ||
+    existingStarts.length !== actualStarts.length
+  ) {
+    await db
+      .collection("settings")
+      .doc("system")
+      .set({ currentSeasonKey: seasonKey, seasonStarts: actualStarts }, { merge: true });
   }
 
   return {

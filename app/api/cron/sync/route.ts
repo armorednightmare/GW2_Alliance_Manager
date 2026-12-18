@@ -48,11 +48,11 @@ export async function GET(request: Request) {
     // Season-Rollover zuerst prüfen (vor jedem GW2Mists-Sync, der die Kills
     // der neuen Season schreiben würde) – läuft bei jedem Scheduler-Ping,
     // unabhängig vom Roster-Sync-Intervall. Die Lockout-Abfrage ist klein.
-    let currentSeasonKey: string | undefined;
+    let upcomingSeasonStartUtc: string | undefined;
     try {
       const { checkSeasonRollover } = await import("@/lib/season");
       const seasonResult = await withJob("cron/season-check", runId, () => checkSeasonRollover());
-      currentSeasonKey = seasonResult.seasonKey;
+      upcomingSeasonStartUtc = seasonResult.seasonStartUtc;
       logs.push(...seasonResult.logs);
     } catch (seasonErr: any) {
       console.error("Season Rollover Error:", seasonErr.message);
@@ -91,7 +91,7 @@ export async function GET(request: Request) {
     try {
       const { syncGw2MistsActivity } = await import("@/lib/gw2mists");
       const mistsLogs = await withJob("cron/gw2mists-sync", runId, () =>
-        syncGw2MistsActivity(undefined, { runId, seasonKey: currentSeasonKey })
+        syncGw2MistsActivity(undefined, { runId, seasonStartUtc: upcomingSeasonStartUtc })
       );
       logs.push(...mistsLogs);
     } catch (mistsErr: any) {
