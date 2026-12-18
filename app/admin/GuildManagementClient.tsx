@@ -606,7 +606,7 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
               disabled={busy}
               className="btn-secondary"
               style={{ padding: "0.8rem 1.2rem", background: "rgba(52, 152, 219, 0.15)", border: "1px solid rgba(52, 152, 219, 0.4)", color: "#3498db" }}
-              title="Rechnet die aggregierten Gesamt-Kills für die Sync-Runs der letzten 7 Tage aus den Member-Historien nach (erzwingt Neuberechnung, umgeht den 1h-Cooldown)"
+              title="Rechnet die aggregierten Gesamt-Kills für die Sync-Runs der letzten 7 Tage aus den Member-Historien nach – in 48h-Teilschritten, bei Bedarf mehrfach klicken (Fortschritt wird gespeichert)"
             >
               📊 Aktivität nachberechnen
             </button>
