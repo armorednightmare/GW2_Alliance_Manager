@@ -229,17 +229,6 @@ export default function DashboardClient({
     <div className="dashboard-container">
       <h1>{allianceName} {t("dashboardTitle")}</h1>
 
-      <div className="stats-row">
-        <Link href="/members" className="stat-card" style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-          <h3>{t("membersCount")}</h3>
-          <p className="stat-value">{totalMembers}</p>
-        </Link>
-        <Link href="/guilds" className="stat-card" style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
-          <h3>{t("guildsCount")}</h3>
-          <p className="stat-value">{totalSubGuilds}</p>
-        </Link>
-      </div>
-
       <div className="dashboard-grid">
         <div className="panels-column">
           <AccumulatedActivityChart points={accumulatedActivity} t={t} lang={lang} />
@@ -289,6 +278,18 @@ export default function DashboardClient({
           </div>
         </div>
 
+        <div className="side-column">
+          <div className="stats-row">
+            <Link href="/members" className="stat-card" style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+              <h3>{t("membersCount")}</h3>
+              <p className="stat-value">{totalMembers}</p>
+            </Link>
+            <Link href="/guilds" className="stat-card" style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}>
+              <h3>{t("guildsCount")}</h3>
+              <p className="stat-value">{totalSubGuilds}</p>
+            </Link>
+          </div>
+
         <div className="history-panel">
           <h2>{t("recentActivity")}</h2>
           <ul className="history-list">
@@ -312,6 +313,7 @@ export default function DashboardClient({
               );
             })}
           </ul>
+        </div>
         </div>
       </div>
     </div>

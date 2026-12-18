@@ -50,6 +50,18 @@
   display: flex;
   flex-direction: column;
   gap: 2rem;
+  min-width: 0;
+}
+
+.side-column {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  min-width: 0;
+}
+
+.side-column .stats-row {
+  flex: none;
 }
 
 .alert-panel {
@@ -128,10 +140,10 @@
   padding: 1.5rem;
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0,0,0,0.1);
-  /* Volle Höhe der linken Spalte (Chart + Alarm), Einträge füllen die Höhe */
+  /* Füllt in der rechten Spalte die Höhe unter den Stat-Cards, Einträge füllen die Höhe */
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
   box-sizing: border-box;
 }
 
