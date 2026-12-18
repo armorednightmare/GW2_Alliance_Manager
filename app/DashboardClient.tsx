@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "./components/LanguageContext";
 import DateDisplay from "./components/DateDisplay";
+import { niceTicks } from "@/lib/chart-utils";
 import "./Dashboard.css";
 
 interface DashboardClientProps {
@@ -12,6 +14,203 @@ interface DashboardClientProps {
   dangerMembers: any[];
   recentHistory: any[];
   allianceGuildIds: string[];
+  accumulatedActivity: any[];
+}
+
+function AccumulatedActivityChart({ points, t, lang }: any) {
+  const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
+  const [autoScale, setAutoScale] = useState(false);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  const locale = lang === "en" ? "en-US" : "de-DE";
+  const numeric = (points || []).filter(
+    (p: any) => typeof p.totalKills === "number" && !isNaN(new Date(p.ts).getTime())
+  );
+
+  const controls = numeric.length >= 2 && (
+    <div className="dashboard-chart-controls">
+      <div className="dashboard-chart-ranges" role="group" aria-label={t("dashboardActivity")}>
+        {([24, 72, 168] as const).map((h) => (
+          <button
+            key={h}
+            type="button"
+            className={rangeHours === h ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+            onClick={() => setRangeHours(h)}
+            aria-pressed={rangeHours === h}
+          >
+            {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        className={autoScale ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+        onClick={() => setAutoScale((v) => !v)}
+        aria-pressed={autoScale}
+      >
+        {t("chartAutoScale")}
+      </button>
+    </div>
+  );
+
+  if (numeric.length < 2) {
+    return (
+      <div className="dashboard-chart-panel">
+        <h2>{t("dashboardActivity")}</h2>
+        <p className="dashboard-chart-empty">{t("dashboardActivityEmpty")}</p>
+      </div>
+    );
+  }
+
+  const allTimes = numeric.map((p: any) => new Date(p.ts).getTime());
+  const latestTime = Math.max(...allTimes);
+  const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
+  const visible = numeric.filter((p: any) => new Date(p.ts).getTime() >= cutoff);
+
+  if (visible.length < 2) {
+    return (
+      <div className="dashboard-chart-panel">
+        <h2>{t("dashboardActivity")}</h2>
+        {controls}
+        <p className="dashboard-chart-empty">{t("dashboardActivityEmpty")}</p>
+      </div>
+    );
+  }
+
+  const W = 900;
+  const H = 240;
+  const PAD = { l: 48, r: 12, t: 12, b: 30 };
+  const times = visible.map((p: any) => new Date(p.ts).getTime());
+  const minT = Math.min(...times);
+  const maxT = Math.max(...times);
+  const values = visible.map((p: any) => Number(p.totalKills));
+  const dataMin = Math.min(...values);
+  const dataMax = Math.max(...values);
+
+  let rawMin = 0;
+  let rawMax = Math.max(dataMax, 1);
+  if (autoScale) {
+    const pad = Math.max((dataMax - dataMin) * 0.25, dataMax * 0.02, 1);
+    rawMin = Math.max(0, dataMin - pad);
+    rawMax = dataMax + pad;
+  }
+  const { ticks, domainMin, domainMax } = niceTicks(rawMin, rawMax, 4);
+
+  const x = (time: number) =>
+    minT === maxT ? PAD.l + (W - PAD.l - PAD.r) / 2 : PAD.l + ((time - minT) / (maxT - minT)) * (W - PAD.l - PAD.r);
+  const y = (v: number) =>
+    PAD.t + (1 - (v - domainMin) / Math.max(domainMax - domainMin, 1)) * (H - PAD.t - PAD.b);
+
+  let path = "";
+  let prevTime: number | null = null;
+  visible.forEach((p: any, i: number) => {
+    const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
+    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.totalKills)).toFixed(1)} `;
+    prevTime = times[i];
+  });
+
+  const spanHours = (maxT - minT) / (60 * 60 * 1000);
+  const xTickTimes = [0, 0.25, 0.5, 0.75, 1].map((f) => minT + f * (maxT - minT));
+  const xTickFmt =
+    spanHours <= 36
+      ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+      : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short" });
+
+  const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
+  const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;
+  const hoveredDelta =
+    hoveredIndex !== null && hoveredIndex > 0 && hoveredPoint
+      ? Number(hoveredPoint.totalKills) - Number(visible[hoveredIndex - 1].totalKills)
+      : null;
+  const hoveredTransform =
+    hoveredTime === null
+      ? undefined
+      : x(hoveredTime) < 80
+        ? "translate(-10%, -135%)"
+        : x(hoveredTime) > W - 80
+          ? "translate(-90%, -135%)"
+          : "translate(-50%, -135%)";
+
+  return (
+    <div className="dashboard-chart-panel">
+      <h2>{t("dashboardActivity")}</h2>
+      {controls}
+      <div className="dashboard-chart-plot">
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("dashboardActivity")}>
+          {ticks.map((tick) => (
+            <g key={tick}>
+              <line className="dashboard-chart-gridline" x1={PAD.l} y1={y(tick)} x2={W - PAD.r} y2={y(tick)} />
+              <text className="dashboard-chart-label" x={PAD.l - 6} y={y(tick) + 4} textAnchor="end">
+                {Number(tick).toLocaleString(locale)}
+              </text>
+            </g>
+          ))}
+          <line className="dashboard-chart-axis" x1={PAD.l} y1={y(domainMin)} x2={W - PAD.r} y2={y(domainMin)} />
+          {hoveredPoint && hoveredTime !== null && (
+            <line className="dashboard-chart-hoverline" x1={x(hoveredTime)} y1={PAD.t} x2={x(hoveredTime)} y2={y(domainMin)} />
+          )}
+          <path className="dashboard-chart-line" d={path} />
+          {visible.map((p: any, i: number) => (
+            <circle
+              key={p.id || i}
+              className={hoveredIndex === i ? "dashboard-chart-point dashboard-chart-point-active" : "dashboard-chart-point"}
+              cx={x(times[i])}
+              cy={y(Number(p.totalKills))}
+              r={hoveredIndex === i ? 5 : 3}
+              tabIndex={0}
+              onMouseEnter={() => setHoveredIndex(i)}
+              onMouseLeave={() => setHoveredIndex(null)}
+              onFocus={() => setHoveredIndex(i)}
+              onBlur={() => setHoveredIndex(null)}
+              onClick={() => setHoveredIndex((cur) => (cur === i ? null : i))}
+            >
+              <title>
+                {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.totalKills).toLocaleString(locale)} Kills (${p.killsActivePlayers ?? 0} ${t("activePlayersCount")})`}
+              </title>
+            </circle>
+          ))}
+          {xTickTimes.map((tickTime, i) => (
+            <text
+              key={i}
+              className="dashboard-chart-label"
+              x={x(tickTime)}
+              y={H - 8}
+              textAnchor={i === 0 ? "start" : i === xTickTimes.length - 1 ? "end" : "middle"}
+            >
+              {xTickFmt.format(tickTime)}
+            </text>
+          ))}
+        </svg>
+        {hoveredPoint && hoveredTime !== null && (
+          <div
+            className="dashboard-chart-tooltip"
+            style={{
+              left: `${(x(hoveredTime) / W) * 100}%`,
+              top: `${(y(Number(hoveredPoint.totalKills)) / H) * 100}%`,
+              transform: hoveredTransform,
+            }}
+          >
+            <div>
+              <span className="dashboard-chart-tooltip-total">
+                {Number(hoveredPoint.totalKills).toLocaleString(locale)} Kills
+              </span>
+              {hoveredDelta !== null && (
+                <span style={{ opacity: 0.75 }}>
+                  {" "}({hoveredDelta >= 0 ? "+" : ""}
+                  {hoveredDelta.toLocaleString(locale)})
+                </span>
+              )}
+            </div>
+            <div style={{ opacity: 0.8 }}>
+              {new Date(hoveredTime).toLocaleString(locale)}
+              {typeof hoveredPoint.killsActivePlayers === "number" &&
+                ` · ${hoveredPoint.killsActivePlayers.toLocaleString(locale)} ${t("activePlayersCount")}`}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function DashboardClient({
@@ -20,9 +219,10 @@ export default function DashboardClient({
   totalSubGuilds,
   dangerMembers,
   recentHistory,
-  allianceGuildIds
+  allianceGuildIds,
+  accumulatedActivity
 }: DashboardClientProps) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
 
   return (
     <div className="dashboard-container">
@@ -38,6 +238,8 @@ export default function DashboardClient({
           <p className="stat-value">{totalSubGuilds}</p>
         </Link>
       </div>
+
+      <AccumulatedActivityChart points={accumulatedActivity} t={t} lang={lang} />
 
       <div className="dashboard-grid">
         <div className="panels-column">

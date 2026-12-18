@@ -11,6 +11,7 @@ After logging in via Discord, Google, or Email, the dashboard opens. It provides
 2. **Sub-Guilds**: The number of combat guilds linked to the alliance.
 3. **Alerts**: Displays players who are in the alliance but not in any combat guild.
 4. **Recent Activity**: The last 10 events (joins, leaves, ranks) in real-time.
+5. **Overall Activity Chart**: Accumulated season kills of all registered (active) players, updated hourly — switchable between 24h / 3 days / 7 days, hover a point for the exact total.
 
 ---
 
@@ -82,6 +83,7 @@ Nach der Anmeldung über Discord, Google oder E-Mail öffnet sich das Dashboard.
 2. **Sub-Gilden**: Die Anzahl der Kampfgilden, die mit der Allianz verknüpft sind.
 3. **Warnungen**: Zeigt Spieler an, die zwar in der Allianz, aber in keiner Kampfgilde sind.
 4. **Aktuelle Historie**: Die letzten 10 Ereignisse (Beitritte, Austritte, Ränge) in Echtzeit.
+5. **Gesamtaktivität-Diagramm**: Akkumulierte Season-Kills aller registrierten (aktiven) Spieler, stündlich aktualisiert — umschaltbar zwischen 24h / 3 Tage / 7 Tage, Punkt hovern für den genauen Gesamtwert.
 
 ---
 

@@ -50,6 +50,18 @@ export default async function Dashboard() {
   const allianceGuildsSnapshot = await db.collection("guilds").where("isAllianceGuild", "==", true).get();
   const allianceGuildIds = allianceGuildsSnapshot.docs.map(doc => doc.id);
 
+  // Aggregierte Aktivität (stündliche Sync-Run-Totals, letzte 7 Tage) fürs Dashboard-Diagramm
+  const activityCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const accumulatedActivitySnap = await db.collection("syncRuns")
+    .where("ts", ">=", activityCutoff)
+    .orderBy("ts", "asc")
+    .limit(200)
+    .select("ts", "totalKills", "killsActivePlayers", "knownPlayers", "registeredPlayers")
+    .get();
+  const accumulatedActivity = sanitizeData(
+    accumulatedActivitySnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+  );
+
   const visibility = await getHistoryVisibilityFilter(user as AuthUser | undefined);
 
   let recentHistory: any[] = [];
@@ -135,6 +147,7 @@ export default async function Dashboard() {
       dangerMembers={sanitizeData(activeMembersInDanger)}
       recentHistory={recentHistory}
       allianceGuildIds={allianceGuildIds}
+      accumulatedActivity={accumulatedActivity}
     />
   );
 }
