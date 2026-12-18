@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { resolveGuildsFromToken, addGuild, deleteGuild, updateGuildToken, triggerSync, triggerGw2MistsSync, triggerSeasonSnapshot, toggleAllianceGuild, addManualGuild, toggleGuildPublicRanks, fixWrongInvitedBy } from "./actions";
+import { resolveGuildsFromToken, addGuild, deleteGuild, updateGuildToken, triggerSync, triggerGw2MistsSync, triggerSeasonSnapshot, triggerAccumulatedBackfill, toggleAllianceGuild, addManualGuild, toggleGuildPublicRanks, fixWrongInvitedBy } from "./actions";
 import { isHigherStaff } from "@/lib/permissions-client";
 
 type GuildInfo = { id: string; name: string; tag: string };
@@ -224,6 +224,20 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
       const logs = await triggerSeasonSnapshot();
       setSyncLogs(logs);
       feedback("Vor-Season-Snapshot abgeschlossen");
+    } catch (e: any) {
+      feedback(e.message, true);
+    }
+    setBusy(false);
+  };
+
+  const handleAccumulatedBackfill = async () => {
+    setBusy(true);
+    setSyncLogs([]);
+    setMsg("Aggregierte Aktivität wird nachberechnet…");
+    try {
+      const logs = await triggerAccumulatedBackfill();
+      setSyncLogs(logs);
+      feedback("Nachberechnung abgeschlossen");
     } catch (e: any) {
       feedback(e.message, true);
     }
@@ -586,6 +600,15 @@ export default function GuildManagementClient({ guilds, session }: { guilds: Gui
               title="Sichert die aktuelle GW2Mists-Aktivität als Vor-Season (nur innerhalb von 24 h vor dem Season-Start Freitag 18:00 UTC; läuft sonst automatisch im Cron)"
             >
               📸 Vor-Season speichern
+            </button>
+            <button
+              onClick={handleAccumulatedBackfill}
+              disabled={busy}
+              className="btn-secondary"
+              style={{ padding: "0.8rem 1.2rem", background: "rgba(52, 152, 219, 0.15)", border: "1px solid rgba(52, 152, 219, 0.4)", color: "#3498db" }}
+              title="Rechnet die aggregierten Gesamt-Kills für die Sync-Runs der letzten 7 Tage aus den Member-Historien nach (erzwingt Neuberechnung, umgeht den 1h-Cooldown)"
+            >
+              📊 Aktivität nachberechnen
             </button>
           </>
         )}

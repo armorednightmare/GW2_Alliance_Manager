@@ -52,12 +52,37 @@ export default async function Dashboard() {
 
   // Aggregierte Aktivität (stündliche Sync-Run-Totals, letzte 7 Tage) fürs Dashboard-Diagramm
   const activityCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const accumulatedActivitySnap = await db.collection("syncRuns")
-    .where("ts", ">=", activityCutoff)
-    .orderBy("ts", "asc")
-    .limit(200)
-    .select("ts", "totalKills", "killsActivePlayers", "knownPlayers", "registeredPlayers")
-    .get();
+  const fetchAccumulatedActivity = () =>
+    db.collection("syncRuns")
+      .where("ts", ">=", activityCutoff)
+      .orderBy("ts", "asc")
+      .limit(200)
+      .select("ts", "totalKills", "killsActivePlayers", "knownPlayers", "registeredPlayers")
+      .get();
+
+  let accumulatedActivitySnap = await fetchAccumulatedActivity();
+
+  // Fehlende Totals nachberechnen lassen (z.B. Runs aus der Zeit vor der
+  // Aggregat-Einführung oder leere Historie nach Deploy/Reset). Die
+  // Backfill-Funktion drosselt sich selbst per 1h-Cooldown in den Settings.
+  const docsWithTotals = accumulatedActivitySnap.docs.filter(
+    (doc) => typeof doc.data().totalKills === "number"
+  );
+  const needsAccumulatedBackfill =
+    docsWithTotals.length < 2 ||
+    accumulatedActivitySnap.docs.some((doc) => typeof doc.data().totalKills !== "number");
+  if (needsAccumulatedBackfill) {
+    try {
+      const { backfillAccumulatedActivity } = await import("@/lib/gw2mists");
+      const backfillResult = await backfillAccumulatedActivity();
+      if (backfillResult.updated > 0 || backfillResult.created > 0) {
+        accumulatedActivitySnap = await fetchAccumulatedActivity();
+      }
+    } catch (e: any) {
+      console.error(`[cron/accumulated-backfill] Dashboard-Backfill fehlgeschlagen: ${e?.message || e}`);
+    }
+  }
+
   const accumulatedActivity = sanitizeData(
     accumulatedActivitySnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
   );

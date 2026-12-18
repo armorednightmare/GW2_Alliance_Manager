@@ -461,6 +461,17 @@ export async function triggerGw2MistsSync() {
   return logs;
 }
 
+export async function triggerAccumulatedBackfill() {
+  await requireAdmin();
+
+  const { backfillAccumulatedActivity } = await import("@/lib/gw2mists");
+  const result = await backfillAccumulatedActivity({ force: true });
+  revalidatePath("/");
+  revalidatePath("/admin");
+  revalidateTag("members");
+  return result.logs;
+}
+
 export async function triggerSeasonSnapshot() {
   await requireAdmin();
 

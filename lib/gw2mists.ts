@@ -590,3 +590,179 @@ export async function syncGw2MistsActivity(
   );
   return logs;
 }
+
+export interface AccumulatedBackfillResult {
+  updated: number;
+  created: number;
+  skipped: boolean;
+  logs: string[];
+}
+
+const BACKFILL_COOLDOWN_MS = 60 * 60 * 1000;
+
+/**
+ * Rechnet fehlende akkumulierte Totals (totalKills etc.) für Sync-Runs der
+ * letzten 7 Tage aus den Member-Historienpunkten nach und schreibt sie in die
+ * Run-Docs (bzw. erstellt synthetische Run-Docs für Sync-Zeiten aus
+ * settings.syncRunTimes, für die es noch keine Run-Doc gibt – z. B. aus der
+ * Zeit vor der syncRuns-Collection). Traeger-Wert je Member/Zeitpunkt =
+ * letzter Change-Punkt <= Sync-Zeitpunkt (Forward-Fill, inkl. Carry-Punkt
+ * vor dem Fenster). Ohne force nur für Runs ohne Totals; mit 1h-Cooldown
+ * (lastAccumulatedBackfillAt), damit Dashboard-Aufrufe nicht stampeden.
+ */
+export async function backfillAccumulatedActivity(
+  opts: { force?: boolean; runId?: string } = {}
+): Promise<AccumulatedBackfillResult> {
+  const runId = opts.runId ?? createJobRunId();
+  const force = opts.force ?? false;
+
+  return withJob("cron/accumulated-backfill", runId, async (): Promise<AccumulatedBackfillResult> => {
+    const logs: string[] = [];
+    const now = Date.now();
+    const windowStart = now - 7 * 24 * 60 * 60 * 1000;
+
+    const settingsSnap = await db.collection("settings").doc("system").get();
+    const settingsData = settingsSnap.exists ? settingsSnap.data() : undefined;
+    const lastAttemptMs = parseCheckedAt(settingsData?.lastAccumulatedBackfillAt);
+    if (!force && lastAttemptMs !== null && now - lastAttemptMs < BACKFILL_COOLDOWN_MS) {
+      logs.push("Accumulated-Backfill übersprungen (Cooldown 1h seit letztem Versuch).");
+      return { updated: 0, created: 0, skipped: true, logs };
+    }
+    await db.collection("settings").doc("system").set({ lastAccumulatedBackfillAt: new Date() }, { merge: true });
+
+    const syncRunTimes: string[] = Array.isArray(settingsData?.syncRunTimes)
+      ? settingsData.syncRunTimes.filter((t: unknown): t is string => typeof t === "string")
+      : [];
+
+    // Bestehende Runs im Fenster (für Updates + ihre Zeitstempel)
+    const runsSnap = await db.collection("syncRuns").where("ts", ">=", new Date(windowStart)).orderBy("ts", "asc").get();
+    const runsByTs = new Map<number, { ref: FirebaseFirestore.DocumentReference; hasTotals: boolean }>();
+    for (const doc of runsSnap.docs) {
+      const t = parseCheckedAt(doc.data().ts);
+      if (t !== null) runsByTs.set(t, { ref: doc.ref, hasTotals: typeof doc.data().totalKills === "number" });
+    }
+
+    const syncTimes = [...new Set([
+      ...[...runsByTs.keys()],
+      ...syncRunTimes.map((t) => parseCheckedAt(t)).filter((t): t is number => t !== null && t >= windowStart),
+    ])].sort((a, b) => a - b);
+
+    if (syncTimes.length === 0) {
+      logs.push("Keine Sync-Zeiten im Fenster – nichts nachzuberechnen.");
+      return { updated: 0, created: 0, skipped: false, logs };
+    }
+
+    const needsWork = force || syncTimes.some((t) => {
+      const run = runsByTs.get(t);
+      return !run || !run.hasTotals;
+    });
+    if (!needsWork) {
+      logs.push("Alle Sync-Runs im Fenster haben bereits Totals.");
+      return { updated: 0, created: 0, skipped: false, logs };
+    }
+
+    // Aktive Member (Population + Carry-Abfrage) und Fenster-Punkte aller Member
+    const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").select("gw2mistsActivity").get();
+    const memberIds = membersSnap.docs.map((d) => d.id);
+    const registeredPlayers = memberIds.length;
+
+    type HistPoint = { t: number; kills: number | null; status: string };
+    const pointsByMember = new Map<string, HistPoint[]>();
+    const addPoint = (memberId: string, point: HistPoint) => {
+      const arr = pointsByMember.get(memberId) ?? [];
+      arr.push(point);
+      pointsByMember.set(memberId, arr);
+    };
+
+    const windowPointsSnap = await db
+      .collectionGroup("gw2mistsHistory")
+      .where("ts", ">=", new Date(windowStart))
+      .orderBy("ts", "asc")
+      .select("ts", "kills", "status")
+      .get();
+    for (const doc of windowPointsSnap.docs) {
+      const memberId = doc.ref.parent.parent?.id;
+      const t = parseCheckedAt(doc.data().ts);
+      if (memberId && t !== null) {
+        addPoint(memberId, { t, kills: (doc.data().kills ?? null) as number | null, status: String(doc.data().status || "") });
+      }
+    }
+
+    // Carry-Punkt je Member (letzter Punkt vor dem Fenster)
+    for (let i = 0; i < memberIds.length; i += 20) {
+      await Promise.all(
+        memberIds.slice(i, i + 20).map(async (memberId) => {
+          const carrySnap = await db
+            .collection("members")
+            .doc(memberId)
+            .collection("gw2mistsHistory")
+            .where("ts", "<", new Date(windowStart))
+            .orderBy("ts", "desc")
+            .limit(1)
+            .select("ts", "kills", "status")
+            .get();
+          if (!carrySnap.empty) {
+            const data = carrySnap.docs[0].data();
+            const t = parseCheckedAt(data.ts);
+            if (t !== null) addPoint(memberId, { t, kills: (data.kills ?? null) as number | null, status: String(data.status || "") });
+          }
+        })
+      );
+    }
+
+    for (const arr of pointsByMember.values()) arr.sort((a, b) => a.t - b.t);
+    const memberStates = [...pointsByMember.entries()].map(([memberId, points]) => ({ memberId, points, idx: -1 }));
+
+    let updated = 0;
+    let created = 0;
+    // Firestore-Batches sind single-use – bei 400 Ops frisch ersetzen.
+    let currentBatch = db.batch();
+    let ops = 0;
+    const flush = async () => {
+      if (ops === 0) return;
+      await currentBatch.commit();
+      currentBatch = db.batch();
+      ops = 0;
+    };
+
+    for (const t of syncTimes) {
+      let totalKills = 0;
+      let killsActivePlayers = 0;
+      let knownPlayers = 0;
+      for (const state of memberStates) {
+        while (state.idx + 1 < state.points.length && state.points[state.idx + 1].t <= t) state.idx++;
+        if (state.idx < 0) continue;
+        const point = state.points[state.idx];
+        knownPlayers++;
+        if (point.status === "ACTIVE") killsActivePlayers++;
+        if (typeof point.kills === "number") totalKills += point.kills;
+      }
+
+      const existingRun = runsByTs.get(t);
+      const totals = { totalKills, killsActivePlayers, knownPlayers, registeredPlayers };
+      if (existingRun) {
+        if (!force && existingRun.hasTotals) continue;
+        currentBatch.update(existingRun.ref, totals);
+        updated++;
+      } else {
+        const hourBucket = new Date(t).toISOString().slice(0, 13);
+        currentBatch.set(db.collection("syncRuns").doc(`backfill-${t}`), {
+          ts: new Date(t),
+          hourBucket,
+          runId: "backfill",
+          status: "backfilled",
+          membersChecked: knownPlayers,
+          historyWrites: 0,
+          ...totals,
+        });
+        created++;
+      }
+      ops++;
+      if (ops >= 400) await flush();
+    }
+    await flush();
+
+    logs.push(`Accumulated-Backfill fertig: ${updated} Runs aktualisiert, ${created} synthetische Runs erstellt.`);
+    return { updated, created, skipped: false, logs };
+  });
+}
