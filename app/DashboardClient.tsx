@@ -53,7 +53,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
     </div>
   );
 
-  if (numeric.length < 2) {
+  if (numeric.length === 0) {
     return (
       <div className="dashboard-chart-panel">
         <h2>{t("dashboardActivity")}</h2>
@@ -67,7 +67,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
   const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
   const visible = numeric.filter((p: any) => new Date(p.ts).getTime() >= cutoff);
 
-  if (visible.length < 2) {
+  if (visible.length === 0) {
     return (
       <div className="dashboard-chart-panel">
         <h2>{t("dashboardActivity")}</h2>
@@ -110,7 +110,8 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
   });
 
   const spanHours = (maxT - minT) / (60 * 60 * 1000);
-  const xTickTimes = [0, 0.25, 0.5, 0.75, 1].map((f) => minT + f * (maxT - minT));
+  const xTickTimes =
+    minT === maxT ? [minT] : [0, 0.25, 0.5, 0.75, 1].map((f) => minT + f * (maxT - minT));
   const xTickFmt =
     spanHours <= 36
       ? new Intl.DateTimeFormat(locale, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
