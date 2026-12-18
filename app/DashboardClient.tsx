@@ -28,7 +28,7 @@ function latestFriday18(t: number): number {
 
 function AccumulatedActivityChart({ points, t, lang }: any) {
   const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
-  const [autoScale, setAutoScale] = useState(false);
+  const [autoScale, setAutoScale] = useState(true);
   const [metric, setMetric] = useState<"season" | "matchup">("season");
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
