@@ -205,14 +205,21 @@ function KillsHistoryChart({ points, t, lang }: any) {
           <line className="season-chart-hoverline" x1={x(hoveredTime)} y1={PAD.t} x2={x(hoveredTime)} y2={y(domainMin)} />
         )}
         <path className="season-chart-line" d={path} />
-        {visible.map((p: any, i: number) =>
-          p.isChange === false ? null : (
+        {visible.map((p: any, i: number) => (
           <circle
             key={p.id || i}
-            className={hoveredIndex === i ? "season-chart-point season-chart-point-active" : "season-chart-point"}
+            className={
+              p.isChange === false
+                ? hoveredIndex === i
+                  ? "season-chart-virtual-point season-chart-point-active"
+                  : "season-chart-virtual-point"
+                : hoveredIndex === i
+                  ? "season-chart-point season-chart-point-active"
+                  : "season-chart-point"
+            }
             cx={x(times[i])}
             cy={y(Number(p.kills))}
-            r={hoveredIndex === i ? 5 : 3}
+            r={hoveredIndex === i ? (p.isChange === false ? 3.5 : 5) : p.isChange === false ? 1.8 : 3}
             tabIndex={0}
             onMouseEnter={() => setHoveredIndex(i)}
             onMouseLeave={() => setHoveredIndex(null)}
@@ -224,8 +231,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
               {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.kills).toLocaleString(locale)} Kills (${statusLabel(p.status)})`}
             </title>
           </circle>
-          )
-        )}
+        ))}
         {xTickTimes.map((tickTime, i) => (
           <text
             key={i}

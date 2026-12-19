@@ -141,6 +141,14 @@
   stroke-width: 2;
 }
 
+.season-chart-virtual-point {
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 1.2;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
 .season-chart svg {
   width: 100%;
   height: auto;
