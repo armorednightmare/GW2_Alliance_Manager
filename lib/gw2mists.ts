@@ -719,7 +719,12 @@ export async function backfillAccumulatedActivity(
     const runsByTs = new Map<number, { ref: FirebaseFirestore.DocumentReference; hasTotals: boolean }>();
     for (const doc of runsSnap.docs) {
       const t = parseCheckedAt(doc.data().ts);
-      if (t !== null) runsByTs.set(t, { ref: doc.ref, hasTotals: typeof doc.data().totalKills === "number" });
+      // Vollständig = Totals UND playersPlayed vorhanden (Alt-Runs ohne
+      // playersPlayed gelten als fehlend und werden vom Button nachgefüllt).
+      if (t !== null) runsByTs.set(t, {
+        ref: doc.ref,
+        hasTotals: typeof doc.data().totalKills === "number" && typeof doc.data().playersPlayed === "number",
+      });
     }
 
     // History-Zeitstempel als zusätzliche Sync-Zeiten-Quelle: Punkte aus der
