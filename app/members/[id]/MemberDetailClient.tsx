@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { useLanguage } from "../../components/LanguageContext";
-import { buildTimeTicks, formatTimeTick, niceTicks } from "@/lib/chart-utils";
+import { buildTimeTicks, formatTimeTick, latestFriday18Boundary, niceTicks } from "@/lib/chart-utils";
 import DateDisplay from "../../components/DateDisplay";
 import Link from "next/link";
 import { updateMemberComment, addMemberToManualGuild, removeMemberFromManualGuild, updateDiscordName } from "./actions";
@@ -57,6 +57,7 @@ function SeasonActivityTile({ title, activity, emptyText, isPrevious, t }: any) 
 function KillsHistoryChart({ points, t, lang }: any) {
   const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
   const [autoScale, setAutoScale] = useState(true);
+  const [metric, setMetric] = useState<"season" | "matchup">("season");
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const numeric = (points || []).filter((p: any) => typeof p.kills === "number");
@@ -72,23 +73,67 @@ function KillsHistoryChart({ points, t, lang }: any) {
   const locale = lang === "en" ? "en-US" : "de-DE";
   const allTimes = numeric.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
   const latestTime = Math.max(...allTimes);
+
+  // Anzeige-Werte je nach Metrik: Season = kumulative Kills, Matchup = Zuwachs
+  // seit letztem Freitag-18:00-Reset (Baseline = Stand am Boundary, bei
+  // Season-Reset mit starkem Abfall Baseline = erster Punkt der neuen Season).
+  let matchupBaseline: number | null = null;
+  let currentFriday: number | null = null;
+  let prevNumeric: any = null;
+  const displayPoints = numeric.map((p: any) => {
+    const t = new Date(p.ts || p.checkedAt).getTime();
+    const friday = latestFriday18Boundary(t);
+    if (matchupBaseline === null) {
+      currentFriday = friday;
+      const prior = [...numeric].reverse().find((q: any) => new Date(q.ts || q.checkedAt).getTime() <= friday);
+      matchupBaseline = prior ? Number(prior.kills) : Number(p.kills);
+    } else if (friday !== currentFriday) {
+      const seasonReset = prevNumeric && Number(p.kills) < Number(prevNumeric.kills) * 0.5;
+      matchupBaseline = seasonReset ? Number(p.kills) : Number(prevNumeric.kills);
+      currentFriday = friday;
+    }
+    const value = metric === "season" ? Number(p.kills) : Math.max(0, Number(p.kills) - matchupBaseline);
+    prevNumeric = p;
+    return { ...p, value };
+  });
+
   const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
-  const visible = numeric.filter((p: any) => new Date(p.ts || p.checkedAt).getTime() >= cutoff);
+  const visible = displayPoints.filter((p: any) => new Date(p.ts || p.checkedAt).getTime() >= cutoff);
 
   const controls = (
     <div className="season-chart-controls">
-      <div className="season-chart-ranges" role="group" aria-label={t("killsHistory")}>
-        {([24, 72, 168] as const).map((h) => (
+      <div className="season-chart-controls-left">
+        <div className="season-chart-ranges" role="group" aria-label={t("killsHistory")}>
           <button
-            key={h}
             type="button"
-            className={rangeHours === h ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
-            onClick={() => setRangeHours(h)}
-            aria-pressed={rangeHours === h}
+            className={metric === "season" ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+            onClick={() => { setMetric("season"); setHoveredIndex(null); }}
+            aria-pressed={metric === "season"}
           >
-            {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+            {t("seasonKills")}
           </button>
-        ))}
+          <button
+            type="button"
+            className={metric === "matchup" ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+            onClick={() => { setMetric("matchup"); setHoveredIndex(null); }}
+            aria-pressed={metric === "matchup"}
+          >
+            {t("matchupKills")}
+          </button>
+        </div>
+        <div className="season-chart-ranges" role="group" aria-label={t("killsHistory")}>
+          {([24, 72, 168] as const).map((h) => (
+            <button
+              key={h}
+              type="button"
+              className={rangeHours === h ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+              onClick={() => { setRangeHours(h); setHoveredIndex(null); }}
+              aria-pressed={rangeHours === h}
+            >
+              {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+            </button>
+          ))}
+        </div>
       </div>
       <button
         type="button"
@@ -116,7 +161,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
   const times = visible.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
   const minT = Math.min(...times);
   const maxT = Math.max(...times);
-  const values = visible.map((p: any) => Number(p.kills));
+  const values = visible.map((p: any) => Number(p.value));
   const dataMin = Math.min(...values);
   const dataMax = Math.max(...values);
 
@@ -135,10 +180,6 @@ function KillsHistoryChart({ points, t, lang }: any) {
   const y = (kills: number) =>
     PAD.t + (1 - (kills - domainMin) / Math.max(domainMax - domainMin, 1)) * (H - PAD.t - PAD.b);
 
-  // Virtuelle +0-Punkte (isChange=false) ergeben eine Stufenlinie
-  // (horizontal bis zum nächsten Sync, dann senkrecht zum neuen Wert);
-  // ohne virtuelle Punkte (Altbestand) wie bisher eine einfache Linie.
-  // Segmente brechen bei Lücken > 2h (z.B. Sync-Ausfall / NO_DATA-Stunden).
   // Lineare Interpolation zwischen den (auch virtuellen) Stundenpunkten:
   // Änderungen erscheinen als Rampe über die Stunde zwischen den Syncs
   // statt als senkrechte Stufe. Segmente brechen bei Lücken > 2h.
@@ -146,7 +187,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
   let prevTime: number | null = null;
   visible.forEach((p: any, i: number) => {
     const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
-    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.kills)).toFixed(1)} `;
+    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.value)).toFixed(1)} `;
     prevTime = times[i];
   });
 
@@ -154,11 +195,15 @@ function KillsHistoryChart({ points, t, lang }: any) {
   const statusLabel = (status: string) =>
     status === "ACTIVE" ? t("mistsActive") : status === "INACTIVE" ? t("mistsInactive") : t("mistsNoData");
 
+  const metricLabel = metric === "season" ? t("seasonKills") : t("matchupKills");
   const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
   const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;
+  const sameFridayAsPrev =
+    hoveredIndex !== null && hoveredIndex > 0 &&
+    latestFriday18Boundary(times[hoveredIndex]) === latestFriday18Boundary(times[hoveredIndex - 1]);
   const hoveredDelta =
-    hoveredIndex !== null && hoveredIndex > 0 && hoveredPoint
-      ? Number(hoveredPoint.kills) - Number(visible[hoveredIndex - 1].kills)
+    hoveredIndex !== null && hoveredIndex > 0 && hoveredPoint && (metric === "season" || sameFridayAsPrev)
+      ? Number(hoveredPoint.value) - Number(visible[hoveredIndex - 1].value)
       : null;
   const hoveredTransform =
     hoveredTime === null
@@ -189,7 +234,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
         <path className="season-chart-line" d={path} />
         {visible.map((p: any, i: number) => (
           <circle
-            key={p.id || i}
+            key={`${p.ts}-${i}`}
             className={
               p.isChange === false
                 ? hoveredIndex === i
@@ -200,7 +245,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
                   : "season-chart-point"
             }
             cx={x(times[i])}
-            cy={y(Number(p.kills))}
+            cy={y(Number(p.value))}
             r={hoveredIndex === i ? (p.isChange === false ? 3.5 : 5) : p.isChange === false ? 1.8 : 3}
             tabIndex={0}
             onMouseEnter={() => setHoveredIndex(i)}
@@ -210,7 +255,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
             onClick={() => setHoveredIndex((cur) => (cur === i ? null : i))}
           >
             <title>
-              {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.kills).toLocaleString(locale)} Kills (${statusLabel(p.status)})`}
+              {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.value).toLocaleString(locale)} ${metricLabel} (${statusLabel(p.status)})`}
             </title>
           </circle>
         ))}
@@ -231,13 +276,13 @@ function KillsHistoryChart({ points, t, lang }: any) {
           className="season-chart-tooltip"
           style={{
             left: `${(x(hoveredTime) / W) * 100}%`,
-            top: `${(y(Number(hoveredPoint.kills)) / H) * 100}%`,
+            top: `${(y(Number(hoveredPoint.value)) / H) * 100}%`,
             transform: hoveredTransform,
           }}
         >
           <div>
             <span className="season-chart-tooltip-kills">
-              {Number(hoveredPoint.kills).toLocaleString(locale)} Kills
+              {Number(hoveredPoint.value).toLocaleString(locale)} {metricLabel}
             </span>
             {hoveredDelta !== null && (
               <span style={{ opacity: 0.75 }}>
