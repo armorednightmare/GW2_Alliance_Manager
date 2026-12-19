@@ -506,12 +506,29 @@ export async function syncGw2MistsActivity(
   let totalKills = 0;
   let killsActivePlayers = 0;
   let knownPlayers = 0;
+  let playersPlayed = 0;
   for (const m of members) {
     const eff = results.get(m.id) ?? m.gw2mistsActivity;
     if (!eff) continue;
     knownPlayers++;
     if (eff.status === "ACTIVE") killsActivePlayers++;
     if (typeof eff.kills === "number") totalKills += eff.kills;
+    // Tatsächlich gespielt in diesem Intervall: Zuwachs gegenüber dem
+    // Vor-Sync (Kills oder, bei Fallback-Aktiven mit 0 Kills, matchedValue).
+    // Ohne Vorwert kein Urteil möglich – nicht mitzählen.
+    const prev = prevById.get(m.id) ?? null;
+    if (prev) {
+      if (typeof eff.kills === "number" && typeof prev.kills === "number" && eff.kills > prev.kills) {
+        playersPlayed++;
+      } else if (
+        eff.kills === 0 && prev.kills === 0 &&
+        eff.matchedStat && eff.matchedStat === prev.matchedStat &&
+        typeof eff.matchedValue === "number" && typeof prev.matchedValue === "number" &&
+        eff.matchedValue > prev.matchedValue
+      ) {
+        playersPlayed++;
+      }
+    }
   }
   let historyWrites = 0;
   await withJob("cron/gw2mists-persist", runId, async () => {
@@ -566,6 +583,7 @@ export async function syncGw2MistsActivity(
       // Akkumulierte Aktivität aller registrierten Spieler (Dashboard-Graph, stündlich)
       totalKills,
       killsActivePlayers,
+      playersPlayed,
       knownPlayers,
       registeredPlayers: members.length,
     });
@@ -854,6 +872,7 @@ export async function backfillAccumulatedActivity(
       let totalKills = 0;
       let killsActivePlayers = 0;
       let knownPlayers = 0;
+      let playersPlayed = 0;
       for (const state of memberStates) {
         while (state.idx + 1 < state.points.length && state.points[state.idx + 1].t <= t) state.idx++;
         if (state.idx < 0) continue;
@@ -861,10 +880,18 @@ export async function backfillAccumulatedActivity(
         knownPlayers++;
         if (point.status === "ACTIVE") killsActivePlayers++;
         if (typeof point.kills === "number") totalKills += point.kills;
+        // Gespielt in diesem Intervall: Change-Punkt genau zu t mit Zuwachs ggü. Vorpunkt
+        if (
+          point.t === t && state.idx > 0 &&
+          typeof point.kills === "number" && typeof state.points[state.idx - 1].kills === "number" &&
+          point.kills > (state.points[state.idx - 1].kills as number)
+        ) {
+          playersPlayed++;
+        }
       }
 
       const existingRun = runsByTs.get(t);
-      const totals = { totalKills, killsActivePlayers, knownPlayers, registeredPlayers };
+      const totals = { totalKills, killsActivePlayers, playersPlayed, knownPlayers, registeredPlayers };
       if (existingRun) {
         if (!force && existingRun.hasTotals) continue;
         currentBatch.update(existingRun.ref, totals);
