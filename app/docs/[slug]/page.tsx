@@ -53,7 +53,29 @@ export default async function DocPage({ params }: { params: { slug: string } }) 
         )}
       </div>
       <div className="docs-content glass-panel">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          components={{
+            // Datei-Links (.md) auf App-Routen umschreiben:
+            // Aus "USER_GUIDE.de.md" wird "/docs/USER_GUIDE.de" (die Markdown-
+            // Quellen bleiben GitHub-kompatibel mit Datei-Links).
+            a: ({ href, children, ...props }: any) => {
+              if (href && !/^(https?:|mailto:|#)/.test(href)) {
+                const match = href.match(/^(.+?)\.md(#.*)?$/);
+                if (match) {
+                  const base = match[1].split("/").pop();
+                  const frag = match[2] || "";
+                  return <Link href={`/docs/${base}${frag}`}>{children}</Link>;
+                }
+              }
+              return (
+                <a href={href} {...props}>
+                  {children}
+                </a>
+              );
+            },
+          }}
+        >
           {content}
         </ReactMarkdown>
       </div>
