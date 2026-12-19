@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "./components/LanguageContext";
 import DateDisplay from "./components/DateDisplay";
-import { niceTicks } from "@/lib/chart-utils";
+import { buildTimeTicks, formatTimeTick, niceTicks } from "@/lib/chart-utils";
 import "./Dashboard.css";
 
 interface DashboardClientProps {
@@ -164,15 +164,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
     prevTime = times[i];
   });
 
-  const xTickTimes =
-    minT === maxT ? [minT] : [0, 0.25, 0.5, 0.75, 1].map((f) => minT + f * (maxT - minT));
-  // Immer Datum + Uhrzeit: reine Datumslabels wiederholen sich über mehrere Tage hinweg nicht eindeutig.
-  const xTickFmt = new Intl.DateTimeFormat(locale, {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const { ticks: xTickTimes, stepHours: xStepHours } = buildTimeTicks(minT, maxT, rangeHours);
 
   const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
   const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;
@@ -241,7 +233,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
               y={H - 8}
               textAnchor={i === 0 ? "start" : i === xTickTimes.length - 1 ? "end" : "middle"}
             >
-              {xTickFmt.format(tickTime)}
+              {formatTimeTick(tickTime, locale, xStepHours)}
             </text>
           ))}
         </svg>

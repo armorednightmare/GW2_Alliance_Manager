@@ -1,7 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { useLanguage } from "../../components/LanguageContext";
-import { niceTicks } from "@/lib/chart-utils";
+import { buildTimeTicks, formatTimeTick, niceTicks } from "@/lib/chart-utils";
 import DateDisplay from "../../components/DateDisplay";
 import Link from "next/link";
 import { updateMemberComment, addMemberToManualGuild, removeMemberFromManualGuild, updateDiscordName } from "./actions";
@@ -150,15 +150,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
     prevTime = times[i];
   });
 
-  const tickFractions = [0, 0.25, 0.5, 0.75, 1];
-  const xTickTimes = tickFractions.map((f) => minT + f * (maxT - minT));
-  // Immer Datum + Uhrzeit: reine Datumslabels wiederholen sich über mehrere Tage hinweg nicht eindeutig.
-  const xTickFmt = new Intl.DateTimeFormat(locale, {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const { ticks: xTickTimes, stepHours: xStepHours } = buildTimeTicks(minT, maxT, rangeHours);
   const statusLabel = (status: string) =>
     status === "ACTIVE" ? t("mistsActive") : status === "INACTIVE" ? t("mistsInactive") : t("mistsNoData");
 
@@ -230,7 +222,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
             y={H - 8}
             textAnchor={i === 0 ? "start" : i === xTickTimes.length - 1 ? "end" : "middle"}
           >
-            {xTickFmt.format(tickTime)}
+            {formatTimeTick(tickTime, locale, xStepHours)}
           </text>
         ))}
       </svg>
