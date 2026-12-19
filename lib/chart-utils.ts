@@ -34,6 +34,15 @@ export function formatTimeTick(t: number, locale: string, stepHours: number): st
   return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
+/** Letzter Freitag 18:00 UTC ≤ t (Matchup-Reset-Zeitpunkt, DST-invariant). */
+export function latestFriday18Boundary(t: number): number {
+  const d = new Date(t);
+  d.setUTCHours(18, 0, 0, 0);
+  while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1);
+  if (d.getTime() > t) d.setUTCDate(d.getUTCDate() - 7);
+  return d.getTime();
+}
+
 /**
  * Hübsche Y-Achsen-Ticks (1/2/5×10ⁿ, ganzzahlig) für die SVG-Charts
  * (Profile-Kills-Verlauf und Dashboard-Gesamtaktivität).

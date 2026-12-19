@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "./components/LanguageContext";
 import DateDisplay from "./components/DateDisplay";
-import { buildTimeTicks, formatTimeTick, niceTicks } from "@/lib/chart-utils";
+import { buildTimeTicks, formatTimeTick, latestFriday18Boundary, niceTicks } from "@/lib/chart-utils";
 import "./Dashboard.css";
 
 interface DashboardClientProps {
@@ -15,15 +15,6 @@ interface DashboardClientProps {
   recentHistory: any[];
   allianceGuildIds: string[];
   accumulatedActivity: any[];
-}
-
-/** Letzter Freitag 18:00 UTC ≤ t (Matchup-Reset-Zeitpunkt, DST-invariant). */
-function latestFriday18(t: number): number {
-  const d = new Date(t);
-  d.setUTCHours(18, 0, 0, 0);
-  while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() - 1);
-  if (d.getTime() > t) d.setUTCDate(d.getUTCDate() - 7);
-  return d.getTime();
 }
 
 function AccumulatedActivityChart({ points, t, lang }: any) {
@@ -44,7 +35,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
           <button
             type="button"
             className={metric === "season" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
-            onClick={() => setMetric("season")}
+            onClick={() => { setMetric("season"); setHoveredIndex(null); }}
             aria-pressed={metric === "season"}
           >
             {t("seasonKills")}
@@ -52,7 +43,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
           <button
             type="button"
             className={metric === "matchup" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
-            onClick={() => setMetric("matchup")}
+            onClick={() => { setMetric("matchup"); setHoveredIndex(null); }}
             aria-pressed={metric === "matchup"}
           >
             {t("matchupKills")}
@@ -64,7 +55,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
               key={h}
               type="button"
               className={rangeHours === h ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
-              onClick={() => setRangeHours(h)}
+              onClick={() => { setRangeHours(h); setHoveredIndex(null); }}
               aria-pressed={rangeHours === h}
             >
               {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
@@ -104,7 +95,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
   let prevNumeric: any = null;
   const displayPoints = numeric.map((p: any) => {
     const t = new Date(p.ts).getTime();
-    const friday = latestFriday18(t);
+    const friday = latestFriday18Boundary(t);
     if (matchupBaseline === null) {
       currentFriday = friday;
       const prior = [...numeric].reverse().find((q: any) => new Date(q.ts).getTime() <= friday);
@@ -208,7 +199,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
           <path className="dashboard-chart-line" d={path} />
           {visible.map((p: any, i: number) => (
             <circle
-              key={p.id || i}
+              key={`${p.ts}-${i}`}
               className={hoveredIndex === i ? "dashboard-chart-point dashboard-chart-point-active" : "dashboard-chart-point"}
               cx={x(times[i])}
               cy={y(Number(p.value))}
