@@ -1,6 +1,8 @@
+<a id="english" name="english"></a>
+
 # User Guide - GW2 Alliance Manager
 
-🇬🇧 **English** | [🇩🇪 Deutsch](#-deutsch)
+[🇬🇧 English](#english) | [🇩🇪 Deutsch](#-deutsch)
 
 Welcome to the **GW2 Alliance Manager**! This documentation helps you manage your guild members and understand the dashboard features.
 
@@ -76,8 +78,11 @@ For technical problems, please contact your system administrator. Roster synchro
 
 ---
 
-<a name="-deutsch"></a>
+<a id="-deutsch" name="-deutsch"></a>
 # 🇩🇪 Deutsch
+
+[🇬🇧 English](#english) | 🇩🇪 **Deutsch**
+
 # Benutzer-Dokumentation - GW2 Alliance Manager
 
 Willkommen beim **GW2 Alliance Manager**! Diese Dokumentation unterstützt Sie bei der Verwaltung Ihrer Gildenmitglieder und dem Verständnis der Dashboard-Funktionen.

@@ -1,6 +1,8 @@
+<a id="english" name="english"></a>
+
 # GW2 Alliance Manager
 
-🇬🇧 **English** | [🇩🇪 Deutsch](#-deutsch)
+[🇬🇧 English](#english) | [🇩🇪 Deutsch](#-deutsch)
 
 A powerful web tool for managing Guild Wars 2 alliances. Keep track of your members, automatically synchronize rosters via API, and manage permissions for guild leaders and administrators.
 
@@ -55,8 +57,10 @@ Further details can be found in the specific documents:
 
 ---
 
-<a name="-deutsch"></a>
+<a id="-deutsch" name="-deutsch"></a>
 # 🇩🇪 Deutsch
+
+[🇬🇧 English](#english) | 🇩🇪 **Deutsch**
 
 Ein leistungsstarkes Web-Tool zur Verwaltung von Guild Wars 2 Allianzen. Behalten Sie den Überblick über Ihre Mitglieder, synchronisieren Sie Roster automatisch via API und verwalten Sie Berechtigungen für Gildenleiter und Administratoren.
 
