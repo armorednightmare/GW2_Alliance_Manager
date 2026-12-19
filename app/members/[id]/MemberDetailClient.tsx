@@ -139,26 +139,16 @@ function KillsHistoryChart({ points, t, lang }: any) {
   // (horizontal bis zum nächsten Sync, dann senkrecht zum neuen Wert);
   // ohne virtuelle Punkte (Altbestand) wie bisher eine einfache Linie.
   // Segmente brechen bei Lücken > 2h (z.B. Sync-Ausfall / NO_DATA-Stunden).
-  const hasVirtual = visible.some((p: any) => p.isChange === false);
+  // Lineare Interpolation zwischen den (auch virtuellen) Stundenpunkten:
+  // Änderungen erscheinen als Rampe über die Stunde zwischen den Syncs
+  // statt als senkrechte Stufe. Segmente brechen bei Lücken > 2h.
   let path = "";
-  if (hasVirtual) {
-    visible.forEach((p: any, i: number) => {
-      const xx = x(times[i]).toFixed(1);
-      const yy = y(Number(p.kills)).toFixed(1);
-      if (i === 0 || times[i] - times[i - 1] > 2 * 60 * 60 * 1000) {
-        path += `M${xx},${yy} `;
-      } else {
-        path += `L${xx},${y(Number(visible[i - 1].kills)).toFixed(1)} L${xx},${yy} `;
-      }
-    });
-  } else {
-    let prevTime: number | null = null;
-    visible.forEach((p: any, i: number) => {
-      const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
-      path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.kills)).toFixed(1)} `;
-      prevTime = times[i];
-    });
-  }
+  let prevTime: number | null = null;
+  visible.forEach((p: any, i: number) => {
+    const cmd = prevTime === null || times[i] - prevTime > 2 * 60 * 60 * 1000 ? "M" : "L";
+    path += `${cmd}${x(times[i]).toFixed(1)},${y(Number(p.kills)).toFixed(1)} `;
+    prevTime = times[i];
+  });
 
   const tickFractions = [0, 0.25, 0.5, 0.75, 1];
   const xTickTimes = tickFractions.map((f) => minT + f * (maxT - minT));
