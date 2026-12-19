@@ -58,7 +58,7 @@ export default async function Dashboard() {
     .where("ts", ">=", activityCutoff)
     .orderBy("ts", "asc")
     .limit(200)
-    .select("ts", "totalKills", "killsActivePlayers", "knownPlayers", "registeredPlayers")
+    .select("ts", "totalKills", "killsActivePlayers", "playersPlayed", "knownPlayers", "registeredPlayers")
     .get();
   const accumulatedActivity = sanitizeData(
     accumulatedActivitySnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))

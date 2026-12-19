@@ -177,6 +177,11 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
   const hoveredPoint = hoveredIndex !== null ? visible[hoveredIndex] : null;
   const hoveredTime = hoveredIndex !== null ? times[hoveredIndex] : null;
   const metricLabel = metric === "season" ? t("seasonKills") : t("matchupKills");
+  // "22/153 aktive Spieler" = in diesem Intervall gespielt / season-aktiv gesamt
+  const playersLabel = (p: any) =>
+    typeof p.playersPlayed === "number" && typeof p.killsActivePlayers === "number"
+      ? `${p.playersPlayed}/${p.killsActivePlayers} ${t("activePlayersCount")}`
+      : `${p.killsActivePlayers ?? 0} ${t("activePlayersCount")}`;
   const hoveredDelta =
     hoveredIndex !== null && hoveredIndex > 0 && hoveredPoint
       ? Number(hoveredPoint.value) - Number(visible[hoveredIndex - 1].value)
@@ -224,7 +229,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
               onClick={() => setHoveredIndex((cur) => (cur === i ? null : i))}
             >
               <title>
-                {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.value).toLocaleString(locale)} ${metricLabel} (${p.killsActivePlayers ?? 0} ${t("activePlayersCount")})`}
+                {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.value).toLocaleString(locale)} ${metricLabel} (${playersLabel(p)})`}
               </title>
             </circle>
           ))}
@@ -262,8 +267,7 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
             </div>
             <div style={{ opacity: 0.8 }}>
               {new Date(hoveredTime).toLocaleString(locale)}
-              {typeof hoveredPoint.killsActivePlayers === "number" &&
-                ` · ${hoveredPoint.killsActivePlayers.toLocaleString(locale)} ${t("activePlayersCount")}`}
+              {typeof hoveredPoint.killsActivePlayers === "number" && ` · ${playersLabel(hoveredPoint)}`}
             </div>
           </div>
         )}
