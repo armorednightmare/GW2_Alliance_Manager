@@ -37,6 +37,12 @@ Below the tiles, a **kill history chart** shows the hourly values of the last 7 
 
 Players who are not registered/visible on gw2mists show as `No data` — this does not necessarily mean they were inactive in game. The data is refreshed automatically in the background; guild leaders/admins can also trigger a fresh check manually via the guild management ("GW2Mists Activity check" button). A "Save previous season" button (admins only) exists as a safety net right before a season start.
 
+What the three statuses mean exactly (based on the last gw2mists check shown as "last checked" in the profile):
+
+- **Active**: gw2mists found the player in the season leaderboard with kills > 0 — **or** with 0 kills but another measured WvW stat above 0 (e.g. WvW rank, captures; the profile then shows that stat instead of kills) — **or** the player is missing from the season board but has kills in the current week's leaderboard (then the number shown is that week's kills).
+- **Inactive**: gw2mists knows the player (entry present), but measured 0 kills and 0 for every other checked stat. This is **not** proof of inactivity in game — only that nothing was measured. Note: in the regular hourly check only the top 3 fallback stats are tested; a player only active via a rarer stat is recognised during the daily full check.
+- **No data**: gw2mists has **no entry at all** for this account in either the season or the weekly leaderboard. Typical reasons: not registered on gw2mists, stats set to private/anonymised, or a changed account name. This says nothing about in-game activity. No-data results are re-checked about once a day (or immediately via the manual button), so they can be up to ~24h old.
+
 ---
 
 ## 🏰 Guild Management & Sync
@@ -108,6 +114,12 @@ Die Mitgliederliste hat eine Spalte **GW2Mists Aktivität** auf Basis von Daten 
 Darunter zeigt ein **Kills-Verlaufs-Diagramm** die Stundenwerte der letzten 7 Tage (Punkt antippen/hovern für Datum, Kills und Status).
 
 Spieler, die bei gw2mists nicht registriert/sichtbar sind, erscheinen als `Keine Daten` — das bedeutet nicht zwingend, dass sie ingame inaktiv waren. Die Daten werden automatisch im Hintergrund aktualisiert; Gildenleiter/Admins können die Prüfung auch manuell über die Gildenverwaltung anstoßen (Button „GW2Mists Aktivität prüfen“). Für den Season-Start gibt es zusätzlich einen Admin-Button „Vor-Season speichern“ als Sicherheitsnetz.
+
+Was die drei Status genau bedeuten (auf Basis der letzten gw2mists-Prüfung, „Zuletzt geprüft“ im Profil):
+
+- **Aktiv**: gw2mists hat den Spieler im Season-Leaderboard mit Kills > 0 gefunden — **oder** mit 0 Kills, aber einem anderen gemessenen WvW-Stat über 0 (z.B. WvW-Rang, Fänge; das Profil zeigt dann diesen Stat statt Kills) — **oder** der Spieler fehlt im Season-Leaderboard, hat aber Kills im aktuellen Wochen-Leaderboard (dann ist die angezeigte Zahl die Wochen-Kills).
+- **Inaktiv**: gw2mists kennt den Spieler (Eintrag vorhanden), gemessen wurden aber 0 Kills und 0 bei allen geprüften anderen Stats. Das ist **kein** Beweis für Ingame-Inaktivität — nur dass nichts gemessen wurde. Hinweis: In der regulären Stundenprüfung werden nur die Top-3-Fallback-Stats getestet; wer nur über einen selteneren Stat aktiv wäre, wird erst in der täglichen Vollprüfung erkannt.
+- **Keine Daten**: gw2mists hat **gar keinen** Eintrag zu diesem Account — weder im Season- noch im Wochen-Leaderboard. Typische Gründe: nicht bei gw2mists registriert, Stats privat/anonymisiert, oder geänderter Accountname. Das sagt nichts über die Ingame-Aktivität aus. „Keine Daten“ wird etwa einmal am Tag erneut geprüft (oder sofort per manuellem Button) und kann daher bis zu ~24h alt sein.
 
 ---
 
