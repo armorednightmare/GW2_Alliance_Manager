@@ -8,6 +8,7 @@ import React, { useCallback, useRef } from "react";
  * Die Umrechnung Plot-x → Zeit erfolgt gegen die sichtbare Domain [minT, maxT].
  */
 export function useChartDragZoom(
+  enabled: boolean,
   minT: number,
   maxT: number,
   padLeft: number,
@@ -17,6 +18,7 @@ export function useChartDragZoom(
 ) {
   const dragRef = useRef<{ startClientX: number; startT: number; currentT: number } | null>(null);
   const [drag, setDrag] = React.useState<{ startT: number; currentT: number } | null>(null);
+  if (!enabled) dragRef.current = null;
 
   const clientXToTime = useCallback(
     (clientX: number, svg: SVGSVGElement): number => {

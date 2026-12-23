@@ -67,6 +67,25 @@ function KillsHistoryChart({ points, seasonBoundaries, t, lang }: any) {
 
   const numeric = (points || []).filter((p: any) => typeof p.kills === "number");
 
+  // Hook bedingungslos oben aufrufen (Rules of Hooks); die Domain kommt aus
+  // den Rohpunkten und bleibt über die Early-Returns hinweg stabil.
+  const rawTimes = numeric.map((p: any) => new Date(p.ts || p.checkedAt).getTime());
+  const hookMinT = rawTimes.length ? Math.min(...rawTimes) : 0;
+  const hookMaxT = rawTimes.length ? Math.max(...rawTimes) : 1;
+  const { drag, dragHandlers } = useChartDragZoom(
+    numeric.length >= 2,
+    hookMinT,
+    hookMaxT,
+    44,
+    12,
+    600,
+    (t0, t1) => {
+      setCustomRange({ start: t0, end: t1 });
+      setRange("custom");
+      setHoveredIndex(null);
+    }
+  );
+
   if (numeric.length < 2) {
     return (
       <div className="season-chart">
@@ -271,12 +290,6 @@ function KillsHistoryChart({ points, seasonBoundaries, t, lang }: any) {
         : x(hoveredTime) > W - 80
           ? "translate(-90%, -135%)"
           : "translate(-50%, -135%)";
-
-  const { drag, dragHandlers } = useChartDragZoom(minT, maxT, PAD.l, PAD.r, W, (t0, t1) => {
-    setCustomRange({ start: t0, end: t1 });
-    setRange("custom");
-    setHoveredIndex(null);
-  });
 
   return (
     <div className="season-chart">
