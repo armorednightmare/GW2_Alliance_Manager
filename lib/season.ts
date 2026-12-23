@@ -1,5 +1,6 @@
 import { db } from "./firebase-admin";
 import type { Gw2MistsActivity } from "./gw2mists";
+import { resolveSeasonBoundaries } from "./chart-utils";
 
 const LOCKOUT_URL = "https://api.guildwars2.com/v2/wvw/timers/lockout";
 
