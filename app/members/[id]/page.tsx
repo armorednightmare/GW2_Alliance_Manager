@@ -166,10 +166,23 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
   }
 
   // GW2Mists history for the profile chart – loaded only after the visibility
-  // check above, and only on profile views (on demand). Fenster: letzte
-  // 7 Tage Change-Punkte plus der letzte Punkt davor (Carry-Seed für die
-  // virtuellen +0-Sync-Punkte) und die globalen Sync-Zeiten aus den Settings.
-  const gw2mistsHistoryCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  // check above, and only on profile views (on demand). Fenster: volle
+  // Aufbewahrung (aktuelle + vorherige Season, ~8 Monate) Change-Punkte plus
+  // der letzte Punkt davor (Carry-Seed) und die globalen Sync-Zeiten.
+  const { resolveSeasonBoundaries } = await import("@/lib/chart-utils");
+  const profileSeasonStarts: string[] = Array.isArray(settings?.seasonStarts)
+    ? settings.seasonStarts.filter((s: unknown): s is string => typeof s === "string")
+    : [];
+  const profileBoundariesAll = resolveSeasonBoundaries(profileSeasonStarts);
+  const profileNowMs = Date.now();
+  const profileCurrentIdx = profileBoundariesAll.reduce<number>(
+    (acc, d, i) => (d.getTime() <= profileNowMs ? i : acc),
+    -1
+  );
+  const profileRetainedIdx = Math.max(0, profileCurrentIdx - 1);
+  const gw2mistsHistoryCutoff =
+    profileBoundariesAll[profileRetainedIdx] ?? new Date(profileNowMs - 7 * 24 * 60 * 60 * 1000);
+  const seasonBoundaries = profileBoundariesAll.map((d) => d.toISOString());
   // syncRef wird bewusst nicht selektiert: Das Diagramm dereferenziert die
   // Run-Docs nicht (Sync-Zeiten kommen aus settings.syncRunTimes, 1 Read).
   const historySelect = ["ts", "status", "kills", "matchedStat", "matchedValue"];
@@ -178,7 +191,7 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
       .collection("gw2mistsHistory")
       .where("ts", ">=", gw2mistsHistoryCutoff)
       .orderBy("ts", "asc")
-      .limit(168)
+      .limit(6000)
       .select(...historySelect)
       .get(),
     memberDoc.ref
@@ -225,6 +238,7 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
     <MemberDetailClient
       sanitizedMember={sanitizedMember}
       sanitizedGw2mistsHistory={sanitizedGw2mistsHistory}
+      seasonBoundaries={seasonBoundaries}
       sanitizedGuilds={sanitizedGuilds}
       sanitizedHistory={sanitizedHistory}
       sanitizedRoles={sanitizedRoles}

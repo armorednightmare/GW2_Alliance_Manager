@@ -50,16 +50,30 @@ export default async function Dashboard() {
   const allianceGuildsSnapshot = await db.collection("guilds").where("isAllianceGuild", "==", true).get();
   const allianceGuildIds = allianceGuildsSnapshot.docs.map(doc => doc.id);
 
-  // Aggregierte Aktivität (stündliche Sync-Run-Totals, letzte 7 Tage) fürs Dashboard-Diagramm.
+  // Aggregierte Aktivität (stündliche Sync-Run-Totals) fürs Dashboard-Diagramm.
+  // Geladen wird das volle Aufbewahrungs-Fenster (aktuelle + vorherige Season,
+  // ~8 Monate); der Client filtert daraus 24h/3d/7d/30d/Season/Custom.
   // Fehlende Totals werden NICHT automatisch nachberechnet – dafür gibt es den
   // manuellen Button "Aktivität nachberechnen" auf der Admin-Seite.
-  const activityCutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const seasonStartsRaw: string[] = Array.isArray(settings?.seasonStarts)
+    ? settings.seasonStarts.filter((s: unknown): s is string => typeof s === "string")
+    : [];
+  const { resolveSeasonBoundaries } = await import("@/lib/chart-utils");
+  const seasonBoundariesAll = resolveSeasonBoundaries(seasonStartsRaw);
+  const nowMs = Date.now();
+  const currentIdx = seasonBoundariesAll.reduce<number>(
+    (acc, d, i) => (d.getTime() <= nowMs ? i : acc),
+    -1
+  );
+  const retainedFromIdx = Math.max(0, currentIdx - 1);
+  const activityCutoff = seasonBoundariesAll[retainedFromIdx] ?? new Date(nowMs - 7 * 24 * 60 * 60 * 1000);
   const accumulatedActivitySnap = await db.collection("syncRuns")
     .where("ts", ">=", activityCutoff)
     .orderBy("ts", "asc")
-    .limit(200)
+    .limit(6000)
     .select("ts", "totalKills", "killsActivePlayers", "playersPlayed", "knownPlayers", "registeredPlayers")
     .get();
+  const seasonBoundaries = seasonBoundariesAll.map((d) => d.toISOString());
   const accumulatedActivity = sanitizeData(
     accumulatedActivitySnap.docs.map(doc => ({ id: doc.id, ...doc.data() }))
   );
@@ -150,6 +164,7 @@ export default async function Dashboard() {
       recentHistory={recentHistory}
       allianceGuildIds={allianceGuildIds}
       accumulatedActivity={accumulatedActivity}
+      seasonBoundaries={seasonBoundaries}
     />
   );
 }
