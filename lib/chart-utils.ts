@@ -1,16 +1,19 @@
 /**
- * X-Achsen-Ticks auf vollen Stunden ausgerichtet, Schritt je nach Zoom:
- * 24h-Ansicht → alle 2h, 72h → alle 6h, 168h (7 Tage) → täglich um Mitternacht.
+ * X-Achsen-Ticks auf vollen Stunden ausgerichtet, Schritt nach sichtbarer
+ * Spanne (nicht nach gewähltem Fenster): ≤36h → alle 2h, ≤4 Tage → 6h,
+ * ≤14 Tage → täglich 00:00, darüber → alle 7 Tage um 00:00.
  * Die Ausrichtung erfolgt über die lokale Uhrzeit (getHours), DST-sicher
  * über Date-Setzer statt fixer ms-Arithmetik auf dem Tag-Raster.
  */
-export function buildTimeTicks(minT: number, maxT: number, rangeHours: number): { ticks: number[]; stepHours: number } {
-  const stepHours = rangeHours <= 24 ? 2 : rangeHours <= 72 ? 6 : 24;
+export function buildTimeTicks(minT: number, maxT: number, rangeHours?: number): { ticks: number[]; stepHours: number } {
+  void rangeHours; // Schritt folgt der sichtbaren Spanne, Fenster-Argument nur für Kompatibilität
+  const spanHours = Math.max(0, (maxT - minT) / (60 * 60 * 1000));
+  const stepHours = spanHours <= 36 ? 2 : spanHours <= 96 ? 6 : spanHours <= 336 ? 24 : 168;
   const ticks: number[] = [];
   const d = new Date(minT);
   d.setMinutes(0, 0, 0);
   let guard = 0;
-  while ((d.getTime() < minT || d.getHours() % stepHours !== 0) && guard++ < 72) {
+  while ((d.getTime() < minT || d.getHours() % stepHours !== 0) && guard++ < 400) {
     d.setHours(d.getHours() + 1);
   }
   while (d.getTime() <= maxT) {
@@ -32,6 +35,44 @@ export function formatTimeTick(t: number, locale: string, stepHours: number): st
     }).format(date);
   }
   return new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }).format(date);
+}
+
+/** Annahme für temporäre Season-Grenzen, falls ein Rollover nicht beobachtet wurde. */
+export const DEFAULT_SEASON_DAYS = 28;
+
+/**
+ * Löst die tatsächlichen Season-Starts (aus settings.seasonStarts) zu einer
+ * vollständigen Grenzliste auf: Lücken zwischen echten Grenzen werden im
+ * DEFAULT_SEASON_DAYS-Raster mit temporären Grenzen gefüllt, vor der ersten
+ * echten Grenze wird rückwärts und ab der letzten echten Grenze bis "jetzt"
+ * vorwärts aufgefüllt. Die Zuordnung Punkt→Season ist damit eine reine
+ * Funktion aus Punkt-ts + Grenzliste und korrigiert sich automatisch,
+ * sobald eine echte Grenze nachgetragen wird.
+ * Reine Funktion (kein Firestore-Import) – wird serverseitig in lib/season.ts
+ * für Prune/Rollover und clientseitig für die Season-Filter genutzt.
+ */
+export function resolveSeasonBoundaries(actualStarts: string[], now: Date = new Date()): Date[] {
+  const actualMs = [...new Set(
+    actualStarts
+      .map((s) => new Date(s).getTime())
+      .filter((t) => !isNaN(t))
+  )].sort((a, b) => a - b);
+  if (actualMs.length === 0) return [];
+
+  const stepMs = DEFAULT_SEASON_DAYS * 24 * 60 * 60 * 1000;
+  const boundaries = new Set<number>(actualMs);
+
+  for (let i = 0; i < actualMs.length - 1; i++) {
+    for (let t = actualMs[i] + stepMs; t < actualMs[i + 1]; t += stepMs) boundaries.add(t);
+  }
+  for (let t = actualMs[actualMs.length - 1] + stepMs; t <= now.getTime(); t += stepMs) {
+    boundaries.add(t);
+  }
+  for (let t = actualMs[0] - stepMs, n = 0; n < 20; n++, t -= stepMs) {
+    boundaries.add(t);
+  }
+
+  return [...boundaries].sort((a, b) => a - b).map((t) => new Date(t));
 }
 
 /** Letzter Freitag 18:00 UTC ≤ t (Matchup-Reset-Zeitpunkt, DST-invariant). */
