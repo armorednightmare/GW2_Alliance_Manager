@@ -341,3 +341,17 @@
   font-size: 1rem;
   font-weight: 700;
 }
+
+.dashboard-chart-dragrect {
+  fill: rgba(102, 252, 241, 0.14);
+  stroke: rgba(102, 252, 241, 0.55);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.dashboard-chart-hint {
+  font-size: 0.75rem;
+  opacity: 0.55;
+  margin: 0 0 0.5rem;
+}

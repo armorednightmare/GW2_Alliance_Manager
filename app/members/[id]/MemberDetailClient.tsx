@@ -1,6 +1,7 @@
 "use client";
 import React, { useState } from "react";
 import { useLanguage } from "../../components/LanguageContext";
+import { useChartDragZoom } from "../../components/ChartDragZoom";
 import { buildTimeTicks, formatTimeTick, latestFriday18Boundary, niceTicks } from "@/lib/chart-utils";
 import DateDisplay from "../../components/DateDisplay";
 import Link from "next/link";
@@ -54,8 +55,12 @@ function SeasonActivityTile({ title, activity, emptyText, isPrevious, t }: any) 
   );
 }
 
-function KillsHistoryChart({ points, t, lang }: any) {
-  const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
+type ChartRange = 24 | 72 | 168 | 720 | "currentSeason" | "previousSeason" | "allSeasons" | "custom";
+
+function KillsHistoryChart({ points, seasonBoundaries, t, lang }: any) {
+  const [range, setRange] = useState<ChartRange>(168);
+  const [customRange, setCustomRange] = useState<{ start: number; end: number } | null>(null);
+  const rangeHours = range === "custom" ? 0 : typeof range === "number" ? range : 0;
   const [autoScale, setAutoScale] = useState(true);
   const [metric, setMetric] = useState<"season" | "matchup">("season");
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -97,8 +102,26 @@ function KillsHistoryChart({ points, t, lang }: any) {
     return { ...p, value };
   });
 
-  const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
-  const visible = displayPoints.filter((p: any) => new Date(p.ts || p.checkedAt).getTime() >= cutoff);
+  const boundariesMs: number[] = (seasonBoundaries || [])
+    .map((s: string) => new Date(s).getTime())
+    .filter((n: number) => !isNaN(n));
+  const currentSeasonIdx = boundariesMs.reduce<number>((acc, b, i) => (b <= latestTime ? i : acc), -1);
+  const inRange = (p: any) => {
+    const t = new Date(p.ts || p.checkedAt).getTime();
+    if (range === "custom") {
+      return customRange ? t >= customRange.start && t <= customRange.end : false;
+    }
+    if (range === "currentSeason") {
+      return currentSeasonIdx >= 0 ? t >= boundariesMs[currentSeasonIdx] : true;
+    }
+    if (range === "previousSeason") {
+      if (currentSeasonIdx <= 0) return false;
+      return t >= boundariesMs[currentSeasonIdx - 1] && t < boundariesMs[currentSeasonIdx];
+    }
+    if (range === "allSeasons") return true;
+    return t >= latestTime - rangeHours * 60 * 60 * 1000;
+  };
+  const visible = displayPoints.filter(inRange);
 
   const controls = (
     <div className="season-chart-controls">
@@ -122,17 +145,52 @@ function KillsHistoryChart({ points, t, lang }: any) {
           </button>
         </div>
         <div className="season-chart-ranges" role="group" aria-label={t("killsHistory")}>
-          {([24, 72, 168] as const).map((h) => (
+          {([24, 72, 168, 720] as const).map((h) => (
             <button
               key={h}
               type="button"
-              className={rangeHours === h ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
-              onClick={() => { setRangeHours(h); setHoveredIndex(null); }}
-              aria-pressed={rangeHours === h}
+              className={range === h ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+              onClick={() => { setRange(h); setCustomRange(null); setHoveredIndex(null); }}
+              aria-pressed={range === h}
             >
-              {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+              {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : h === 168 ? t("chartRange7d") : t("chartRange30d")}
             </button>
           ))}
+          <button
+            type="button"
+            className={range === "currentSeason" ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+            onClick={() => { setRange("currentSeason"); setCustomRange(null); setHoveredIndex(null); }}
+            aria-pressed={range === "currentSeason"}
+          >
+            {t("chartRangeCurrentSeason")}
+          </button>
+          <button
+            type="button"
+            className={range === "previousSeason" ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+            onClick={() => { setRange("previousSeason"); setCustomRange(null); setHoveredIndex(null); }}
+            aria-pressed={range === "previousSeason"}
+          >
+            {t("chartRangePreviousSeason")}
+          </button>
+          <button
+            type="button"
+            className={range === "allSeasons" ? "season-chart-btn season-chart-btn-active" : "season-chart-btn"}
+            onClick={() => { setRange("allSeasons"); setCustomRange(null); setHoveredIndex(null); }}
+            aria-pressed={range === "allSeasons"}
+          >
+            {t("chartRangeAllSeasons")}
+          </button>
+          {range === "custom" && (
+            <button
+              type="button"
+              className="season-chart-btn season-chart-btn-active"
+              onClick={() => { setRange(168); setCustomRange(null); setHoveredIndex(null); }}
+              aria-pressed={true}
+              title={t("chartResetZoom")}
+            >
+              ✕ {t("chartResetZoom")}
+            </button>
+          )}
         </div>
       </div>
       <button
@@ -214,11 +272,19 @@ function KillsHistoryChart({ points, t, lang }: any) {
           ? "translate(-90%, -135%)"
           : "translate(-50%, -135%)";
 
+  const { drag, dragHandlers } = useChartDragZoom(minT, maxT, PAD.l, PAD.r, W, (t0, t1) => {
+    setCustomRange({ start: t0, end: t1 });
+    setRange("custom");
+    setHoveredIndex(null);
+  });
+
   return (
     <div className="season-chart">
       {controls}
+      <p className="season-chart-hint">{t("chartDragHint")}</p>
       <div className="season-chart-plot">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("killsHistory")}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("killsHistory")} {...dragHandlers}
+        onDoubleClick={() => { setRange(168); setCustomRange(null); setHoveredIndex(null); }}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line className="season-chart-gridline" x1={PAD.l} y1={y(tick)} x2={W - PAD.r} y2={y(tick)} />
@@ -230,6 +296,15 @@ function KillsHistoryChart({ points, t, lang }: any) {
         <line className="season-chart-axis" x1={PAD.l} y1={y(domainMin)} x2={W - PAD.r} y2={y(domainMin)} />
         {hoveredPoint && hoveredTime !== null && (
           <line className="season-chart-hoverline" x1={x(hoveredTime)} y1={PAD.t} x2={x(hoveredTime)} y2={y(domainMin)} />
+        )}
+        {drag && (
+          <rect
+            className="season-chart-dragrect"
+            x={x(Math.min(drag.startT, drag.currentT))}
+            y={PAD.t}
+            width={Math.max(0, x(Math.max(drag.startT, drag.currentT)) - x(Math.min(drag.startT, drag.currentT)))}
+            height={H - PAD.t - PAD.b}
+          />
         )}
         <path className="season-chart-line" d={path} />
         {visible.map((p: any, i: number) => (
@@ -304,6 +379,7 @@ function KillsHistoryChart({ points, t, lang }: any) {
 export default function MemberDetailClient({
   sanitizedMember,
   sanitizedGw2mistsHistory,
+  seasonBoundaries,
   sanitizedGuilds,
   sanitizedHistory,
   sanitizedRoles,
@@ -346,7 +422,7 @@ export default function MemberDetailClient({
           </div>
 
           <h3 style={{ marginTop: '1.5rem' }}>{t("killsHistory")}</h3>
-          <KillsHistoryChart points={sanitizedGw2mistsHistory} t={t} lang={lang} />
+          <KillsHistoryChart points={sanitizedGw2mistsHistory} seasonBoundaries={seasonBoundaries} t={t} lang={lang} />
 
           <h3 style={{ marginTop: '1.5rem' }}>{t("guildsAndRanks")}</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>

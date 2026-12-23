@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useLanguage } from "./components/LanguageContext";
 import DateDisplay from "./components/DateDisplay";
+import { useChartDragZoom } from "./components/ChartDragZoom";
 import { buildTimeTicks, formatTimeTick, latestFriday18Boundary, niceTicks } from "@/lib/chart-utils";
 import "./Dashboard.css";
 
@@ -15,10 +16,15 @@ interface DashboardClientProps {
   recentHistory: any[];
   allianceGuildIds: string[];
   accumulatedActivity: any[];
+  seasonBoundaries?: string[];
 }
 
-function AccumulatedActivityChart({ points, t, lang }: any) {
-  const [rangeHours, setRangeHours] = useState<24 | 72 | 168>(168);
+type ChartRange = 24 | 72 | 168 | 720 | "currentSeason" | "previousSeason" | "allSeasons" | "custom";
+
+function AccumulatedActivityChart({ points, seasonBoundaries, t, lang }: any) {
+  const [range, setRange] = useState<ChartRange>(168);
+  const [customRange, setCustomRange] = useState<{ start: number; end: number } | null>(null);
+  const rangeHours = range === "custom" ? 0 : typeof range === "number" ? range : 0;
   const [autoScale, setAutoScale] = useState(true);
   const [metric, setMetric] = useState<"season" | "matchup">("season");
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -50,17 +56,52 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
           </button>
         </div>
         <div className="dashboard-chart-ranges" role="group" aria-label={t("dashboardActivity")}>
-          {([24, 72, 168] as const).map((h) => (
+          {([24, 72, 168, 720] as const).map((h) => (
             <button
               key={h}
               type="button"
-              className={rangeHours === h ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
-              onClick={() => { setRangeHours(h); setHoveredIndex(null); }}
-              aria-pressed={rangeHours === h}
+              className={range === h ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+              onClick={() => { setRange(h); setCustomRange(null); setHoveredIndex(null); }}
+              aria-pressed={range === h}
             >
-              {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : t("chartRange7d")}
+              {h === 24 ? t("chartRange24h") : h === 72 ? t("chartRange3d") : h === 168 ? t("chartRange7d") : t("chartRange30d")}
             </button>
           ))}
+          <button
+            type="button"
+            className={range === "currentSeason" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+            onClick={() => { setRange("currentSeason"); setCustomRange(null); setHoveredIndex(null); }}
+            aria-pressed={range === "currentSeason"}
+          >
+            {t("chartRangeCurrentSeason")}
+          </button>
+          <button
+            type="button"
+            className={range === "previousSeason" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+            onClick={() => { setRange("previousSeason"); setCustomRange(null); setHoveredIndex(null); }}
+            aria-pressed={range === "previousSeason"}
+          >
+            {t("chartRangePreviousSeason")}
+          </button>
+          <button
+            type="button"
+            className={range === "allSeasons" ? "dashboard-chart-btn dashboard-chart-btn-active" : "dashboard-chart-btn"}
+            onClick={() => { setRange("allSeasons"); setCustomRange(null); setHoveredIndex(null); }}
+            aria-pressed={range === "allSeasons"}
+          >
+            {t("chartRangeAllSeasons")}
+          </button>
+          {range === "custom" && (
+            <button
+              type="button"
+              className="dashboard-chart-btn dashboard-chart-btn-active"
+              onClick={() => { setRange(168); setCustomRange(null); setHoveredIndex(null); }}
+              aria-pressed={true}
+              title={t("chartResetZoom")}
+            >
+              ✕ {t("chartResetZoom")}
+            </button>
+          )}
         </div>
       </div>
       <button
@@ -110,8 +151,26 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
     return { ...p, value };
   });
 
-  const cutoff = latestTime - rangeHours * 60 * 60 * 1000;
-  const visible = displayPoints.filter((p: any) => new Date(p.ts).getTime() >= cutoff);
+  const boundariesMs: number[] = (seasonBoundaries || [])
+    .map((s: string) => new Date(s).getTime())
+    .filter((n: number) => !isNaN(n));
+  const currentSeasonIdx = boundariesMs.reduce<number>((acc, b, i) => (b <= latestTime ? i : acc), -1);
+  const inRange = (p: any) => {
+    const t = new Date(p.ts).getTime();
+    if (range === "custom") {
+      return customRange ? t >= customRange.start && t <= customRange.end : false;
+    }
+    if (range === "currentSeason") {
+      return currentSeasonIdx >= 0 ? t >= boundariesMs[currentSeasonIdx] : true;
+    }
+    if (range === "previousSeason") {
+      if (currentSeasonIdx <= 0) return false;
+      return t >= boundariesMs[currentSeasonIdx - 1] && t < boundariesMs[currentSeasonIdx];
+    }
+    if (range === "allSeasons") return true;
+    return t >= latestTime - rangeHours * 60 * 60 * 1000;
+  };
+  const visible = displayPoints.filter(inRange);
 
   if (visible.length === 0) {
     return (
@@ -178,12 +237,20 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
           ? "translate(-90%, -135%)"
           : "translate(-50%, -135%)";
 
+  const { drag, dragHandlers } = useChartDragZoom(minT, maxT, PAD.l, PAD.r, W, (t0, t1) => {
+    setCustomRange({ start: t0, end: t1 });
+    setRange("custom");
+    setHoveredIndex(null);
+  });
+
   return (
     <div className="dashboard-chart-panel">
       <h2>{t("dashboardActivity")}</h2>
       {controls}
+      <p className="dashboard-chart-hint">{t("chartDragHint")}</p>
       <div className="dashboard-chart-plot">
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("dashboardActivity")}>
+        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t("dashboardActivity")} {...dragHandlers}
+          onDoubleClick={() => { setRange(168); setCustomRange(null); setHoveredIndex(null); }}>
           {ticks.map((tick) => (
             <g key={tick}>
               <line className="dashboard-chart-gridline" x1={PAD.l} y1={y(tick)} x2={W - PAD.r} y2={y(tick)} />
@@ -195,6 +262,15 @@ function AccumulatedActivityChart({ points, t, lang }: any) {
           <line className="dashboard-chart-axis" x1={PAD.l} y1={y(domainMin)} x2={W - PAD.r} y2={y(domainMin)} />
           {hoveredPoint && hoveredTime !== null && (
             <line className="dashboard-chart-hoverline" x1={x(hoveredTime)} y1={PAD.t} x2={x(hoveredTime)} y2={y(domainMin)} />
+          )}
+          {drag && (
+            <rect
+              className="dashboard-chart-dragrect"
+              x={x(Math.min(drag.startT, drag.currentT))}
+              y={PAD.t}
+              width={Math.max(0, x(Math.max(drag.startT, drag.currentT)) - x(Math.min(drag.startT, drag.currentT)))}
+              height={H - PAD.t - PAD.b}
+            />
           )}
           <path className="dashboard-chart-line" d={path} />
           {visible.map((p: any, i: number) => (
@@ -266,7 +342,8 @@ export default function DashboardClient({
   dangerMembers,
   recentHistory,
   allianceGuildIds,
-  accumulatedActivity
+  accumulatedActivity,
+  seasonBoundaries
 }: DashboardClientProps) {
   const { lang, t } = useLanguage();
 
@@ -276,7 +353,7 @@ export default function DashboardClient({
 
       <div className="dashboard-grid">
         <div className="panels-column">
-          <AccumulatedActivityChart points={accumulatedActivity} t={t} lang={lang} />
+          <AccumulatedActivityChart points={accumulatedActivity} seasonBoundaries={seasonBoundaries} t={t} lang={lang} />
 
           <div className={`alert-panel ${dangerMembers.length === 0 ? 'success' : ''}`}>
             <h2>
