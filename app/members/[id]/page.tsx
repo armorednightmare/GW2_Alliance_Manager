@@ -91,9 +91,12 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
 
   // Auflösung: params.id ist entweder die Firestore-Doc-ID (Bestandslinks)
   // oder der GW2-Accountname (neue Links, z.B. "Armored Nightmare.1783").
-  // Sicherheit: Doc-ID hat Vorrang; der Namens-Fallback ist exakt und
-  // verlangt genau einen Treffer (Dubletten -> 404). Nach der Auflösung
-  // wird ausschließlich mit der echten Doc-ID weitergearbeitet.
+  // Reihenfolge: Doc-ID -> exakter Name -> Vorherige Namen (Rename-Altlinks).
+  // Danach zusätzlich case-insensitiv (exakt, case-insensitive, über alle
+  // Kandidaten aus exaktem Namen + previousAccountNames). Jeder Schritt
+  // verlangt genau einen eindeutigen Treffer (Dubletten/Mehrdeutigkeit -> 404).
+  // Weicht die URL von der kanonischen Schreibweise ab, folgt nach der
+  // Sichtbarkeitsprüfung ein Redirect auf /members/<encodeURIComponent(accountName)>.
   let memberDoc = await db.collection("members").doc(params.id).get();
   if (!memberDoc.exists) {
     const byName = await db
@@ -101,8 +104,34 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
       .where("accountName", "==", params.id)
       .limit(2)
       .get();
-    if (byName.size !== 1) return notFound();
-    memberDoc = byName.docs[0];
+    if (byName.size === 1) {
+      memberDoc = byName.docs[0];
+    } else {
+      // Fallback: vorherige Namen (Rename-Historie) – exakter Match
+      const byPrev = await db
+        .collection("members")
+        .where("previousAccountNames", "array-contains", params.id)
+        .limit(2)
+        .get();
+      if (byPrev.size === 1) {
+        memberDoc = byPrev.docs[0];
+      } else if (byPrev.size > 1) {
+        return notFound();
+      } else {
+        // Letzter Fallback: case-insensitive über alle Kandidaten
+        const wanted = params.id.trim().toLowerCase();
+        const candidates = await db.collection("members").get();
+        const matches = candidates.docs.filter((d) => {
+          const data = d.data() as any;
+          const names = [data.accountName, ...((data.previousAccountNames as string[]) || [])]
+            .filter((n): n is string => typeof n === "string")
+            .map((n) => n.trim().toLowerCase());
+          return names.includes(wanted);
+        });
+        if (matches.length !== 1) return notFound();
+        memberDoc = matches[0];
+      }
+    }
   }
   const resolvedMemberId = memberDoc.id;
 
@@ -178,6 +207,13 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
       // Restricted
       return notFound();
     }
+  }
+
+  // Kanonische URL: weicht die aufgerufene Schreibweise (Doc-ID, alter/
+  // abweichender Name, Case) vom aktuellen Accountnamen ab, auf die
+  // Namens-URL umleiten – erst jetzt, nach bestandener Sichtbarkeitsprüfung.
+  if (params.id !== member.accountName && typeof member.accountName === "string" && member.accountName) {
+    redirect(`/members/${encodeURIComponent(member.accountName)}`);
   }
 
   // GW2Mists history for the profile chart – loaded only after the visibility

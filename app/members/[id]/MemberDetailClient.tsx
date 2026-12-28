@@ -450,7 +450,8 @@ export default function MemberDetailClient({
                   <strong>{mg.name} [{mg.tag}] {mg.isManual && t("manualSuffix")}</strong>
                   {mg.isManual && hasEditPerms && (
                     <form action={removeMemberFromManualGuild}>
-                      <input type="hidden" name="memberGuildId" value={mg.id} />
+                      <input type="hidden" name="memberId" value={sanitizedMember.id} />
+                      <input type="hidden" name="guildId" value={mg.id} />
                       <button type="submit" style={{ background: 'transparent', border: 'none', color: '#e74c3c', cursor: 'pointer', fontSize: '1.2rem'}} title={t("remove")}>
                         🗑
                       </button>

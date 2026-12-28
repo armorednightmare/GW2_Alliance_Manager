@@ -74,6 +74,7 @@ export async function updateMemberComment(data: FormData) {
   }
 
   revalidatePath(`/members/${memberId}`);
+  revalidatePath(`/members/[id]`, "page");
   revalidatePath(`/members`);
   revalidateTag("members");
 }
@@ -133,6 +134,7 @@ export async function addMemberToManualGuild(data: FormData) {
   });
 
   revalidatePath(`/members/${memberId}`);
+  revalidatePath(`/members/[id]`, "page");
   revalidatePath(`/members`);
   revalidateTag("members");
 }
@@ -190,6 +192,7 @@ export async function removeMemberFromManualGuild(data: FormData) {
   });
 
   revalidatePath(`/members/${memberId}`);
+  revalidatePath(`/members/[id]`, "page");
   revalidatePath(`/members`);
   revalidateTag("members");
 }
@@ -245,6 +248,7 @@ export async function updateDiscordName(data: FormData) {
   });
 
   revalidatePath(`/members/${memberId}`);
+  revalidatePath(`/members/[id]`, "page");
   revalidatePath(`/members`);
   revalidateTag("members");
 }
