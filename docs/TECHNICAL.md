@@ -12,7 +12,7 @@ Der **GW2 Alliance Manager** ist eine moderne Web-Anwendung, die auf dem Next.js
 2. **Firebase Admin SDK**: Dient als Abstraktionsschicht für die Firestore NoSQL-Datenbank (Server-seitig über `lib/firebase-admin.ts`).
 3. **Guild Wars 2 API Integration**: Ein dedizierter Sync-Worker (`lib/gw2api.ts`), der Roster-Daten abruft, Heuristiken anwendet und mit Firestore abgleicht. Ergänzend synchronisiert `lib/gw2mists.ts` die WvW-Aktivität (Kills/Stats) über die gw2mists-API.
 4. **Google Cloud Scheduler**: Dient als externer Trigger für Hintergrundaufgaben (Cronjobs) wie Roster-Sync, GW2Mists-Sync und Season-Snapshot via HTTP POST an `/api/cron/sync`.
-5. **NextAuth.js**: Verwaltet die Authentifizierung über Discord, Google und lokale E-Mail/Passwort-Konten. Es wird **kein** NextAuth-Adapter eingesetzt; die Callbacks (`signIn`/`jwt`/`session` in `lib/auth.ts`) lesen Rollen und Member-Verknüpfungen selbst aus der Firestore-Collection `users` (JWT-Session). Der Credentials-Provider nutzt bcrypt (inkl. Migration älterer Klartext-Passwörter und Brute-Force-Lockout). Erfolgreiche Logins werden zusätzlich als strukturierte JSON-Zeile in die Server-Logs geschrieben (Cloud Logging, `event="user_activity"`), damit ein Admin nachsehen kann, wer aktiv war.
+5. **NextAuth.js**: Verwaltet die Authentifizierung über Discord, Google und lokale E-Mail/Passwort-Konten. Es wird **kein** NextAuth-Adapter eingesetzt; die Callbacks (`signIn`/`jwt`/`session` in `lib/auth.ts`) lesen Rollen und Member-Verknüpfungen selbst aus der Firestore-Collection `users` (JWT-Session). Der Credentials-Provider nutzt bcrypt (inkl. Migration älterer Klartext-Passwörter und Brute-Force-Lockout).
 
 ---
 

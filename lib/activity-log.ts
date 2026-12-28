@@ -1,11 +1,13 @@
 export interface UserActivityLogEntry {
-  event: "LOGIN";
+  event: "LOGIN" | "VISIT";
   userId?: string | null;
   name?: string | null;
   email?: string | null;
   role?: string | null;
   memberId?: string | null;
   provider?: string | null;
+  /** Nur VISIT: besuchte Seite (Pfad ohne Query-String). */
+  path?: string | null;
 }
 
 /**
@@ -30,13 +32,14 @@ export function logUserActivity(entry: UserActivityLogEntry): void {
       ["role", entry.role],
       ["memberId", entry.memberId],
       ["provider", entry.provider],
+      ["path", entry.path],
     ];
     for (const [key, value] of fields) {
       if (value) payload[key] = String(value);
     }
     // Lesbare Nachricht für die Log-Übersicht (jsonPayload.message) + Severity.
     const who = payload.name || payload.email || payload.userId || "unknown user";
-    payload.message = `[${entry.event}] ${who}${payload.provider ? ` via ${payload.provider}` : ""}${payload.role ? ` (${payload.role})` : ""}`;
+    payload.message = `[${entry.event}] ${who}${payload.provider ? ` via ${payload.provider}` : ""}${payload.role ? ` (${payload.role})` : ""}${payload.path ? ` ${payload.path}` : ""}`;
     payload.severity = "INFO";
     console.log(JSON.stringify(payload));
   } catch {
