@@ -16,7 +16,7 @@ function analyzeBackup() {
   const backup = JSON.parse(fileContent);
   
   const members = backup.collections.members || [];
-  const activeMembers = members.filter((m: any) => m.status === "ACTIVE" && m.isAllianceMember === true);
+  const activeMembers = members.filter((m: any) => m.trackingStatus === "TRACKED" && m.isAllianceMember === true);
   
   console.log(`📊 Aktive Mitglieder im Backup: ${activeMembers.length}`);
   

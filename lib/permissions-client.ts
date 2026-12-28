@@ -75,7 +75,7 @@ export function getMemberVisibilityFilter(user: AuthUser | null | undefined) {
       OR: [
         { isAllianceMember: true },
         { guilds: { some: { guildId: { in: ids.length > 0 ? ids : ["none"] } } } },
-        { status: "INACTIVE_LEFT" }
+        { trackingStatus: "UNTRACKED" }
       ]
     };
   }
@@ -84,7 +84,7 @@ export function getMemberVisibilityFilter(user: AuthUser | null | undefined) {
     return {
       OR: [
         { isAllianceMember: true },
-        { status: "INACTIVE_LEFT" }
+        { trackingStatus: "UNTRACKED" }
       ]
     };
   }

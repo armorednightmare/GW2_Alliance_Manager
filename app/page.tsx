@@ -21,13 +21,13 @@ export default async function Dashboard() {
   const inDangerSnapshot = await membersRef
     .where("isAllianceMember", "==", true)
     .where("wvwMember", "==", false)
-    .where("status", "==", "ACTIVE")
+    .where("trackingStatus", "==", "TRACKED")
     .get();
   
   const activeMembersInDanger = inDangerSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
   const totalMembersSnapshot = await membersRef
-    .where("status", "==", "ACTIVE")
+    .where("trackingStatus", "==", "TRACKED")
     .where("isAllianceMember", "==", true)
     .count().get();
   const totalMembers = totalMembersSnapshot.data().count;
@@ -123,7 +123,7 @@ export default async function Dashboard() {
             const eventType = h.eventType || h.type;
             const isComment = eventType === "COMMENT_ADDED" || eventType === "COMMENT_CHANGED";
             if (isComment) return false;
-            const isAllianceRelevant = h.member.isAllianceMember || h.member.status === "INACTIVE_LEFT" || h.member.status === "INACTIVE_KICKED";
+            const isAllianceRelevant = h.member.isAllianceMember || h.member.trackingStatus === "UNTRACKED";
             if (!isAllianceRelevant) return false;
             return ["RANK_CHANGE", "WVW_STATUS_CHANGE", "JOINED", "LEFT", "INVITED"].includes(eventType);
         });

@@ -16,7 +16,8 @@ type MemberGuild = {
 type MemberWithGuilds = {
   id: string;
   accountName: string;
-  status: string;
+  trackingStatus?: "TRACKED" | "UNTRACKED";
+  exitReason?: "LEFT" | "KICKED" | null;
   guilds: MemberGuild[];
   wvwMember: boolean;
   isAllianceMember: boolean;
@@ -150,10 +151,14 @@ export default function MembersClient({
       filtered = filtered.filter(m => m.accountName.toLowerCase().includes(colSearchAccount.toLowerCase()));
     }
     if (colSearchStatus !== "ALL") {
-      if (colSearchStatus === "INACTIVE_LEFT") {
-        filtered = filtered.filter(m => m.status === "INACTIVE_LEFT" || m.status === "INACTIVE_KICKED");
+      if (colSearchStatus === "UNTRACKED") {
+        filtered = filtered.filter(m => m.trackingStatus === "UNTRACKED");
+      } else if (colSearchStatus === "UNTRACKED_LEFT") {
+        filtered = filtered.filter(m => m.trackingStatus === "UNTRACKED" && m.exitReason === "LEFT");
+      } else if (colSearchStatus === "UNTRACKED_KICKED") {
+        filtered = filtered.filter(m => m.trackingStatus === "UNTRACKED" && m.exitReason === "KICKED");
       } else {
-        filtered = filtered.filter(m => m.status === colSearchStatus);
+        filtered = filtered.filter(m => m.trackingStatus === colSearchStatus);
       }
     }
     if (colSearchMists !== "ALL") {
@@ -202,7 +207,7 @@ export default function MembersClient({
         let match = false;
         if (globalSearchFields.accountName && m.accountName.toLowerCase().includes(s)) match = true;
         if (globalSearchFields.guilds && m.guilds?.some((mg: any) => mg.name?.toLowerCase().includes(s) || mg.tag?.toLowerCase().includes(s) || mg.rank.toLowerCase().includes(s))) match = true;
-        if (globalSearchFields.status && m.status.toLowerCase().includes(s)) match = true;
+        if (globalSearchFields.status && (m.trackingStatus || "").toLowerCase().includes(s)) match = true;
         if (globalSearchFields.invitedBy && m.invitedBy?.toLowerCase().includes(s)) match = true;
         if (globalSearchFields.manualRole && m.manualRole?.toLowerCase().includes(s)) match = true;
         if (globalSearchFields.comment && m.comment?.toLowerCase().includes(s)) match = true;
@@ -384,11 +389,13 @@ export default function MembersClient({
               )}
               {visibleCols.status && (
                 <th>
-                  <div onClick={() => handleSort("status")} style={{cursor:"pointer", marginBottom: '8px'}}>{t("columnStatus")} <SortIcon field="status" /></div>
+                  <div onClick={() => handleSort("trackingStatus")} style={{cursor:"pointer", marginBottom: '8px'}}>{t("columnStatus")} <SortIcon field="trackingStatus" /></div>
                   <select className="col-search-select" value={colSearchStatus} onChange={e => setColSearchStatus(e.target.value)}>
                     <option value="ALL">{t("allStatuses")}</option>
-                    <option value="ACTIVE">{t("onlyActive")}</option>
-                    <option value="INACTIVE_LEFT">{t("onlyInactive")}</option>
+                    <option value="TRACKED">{t("onlyTracked")}</option>
+                    <option value="UNTRACKED">{t("onlyUntracked")}</option>
+                    <option value="UNTRACKED_LEFT">{t("onlyUntrackedLeft")}</option>
+                    <option value="UNTRACKED_KICKED">{t("onlyUntrackedKicked")}</option>
                   </select>
                 </th>
               )}
@@ -473,12 +480,16 @@ export default function MembersClient({
             {filteredMembers.map(m => {
               const effectiveDiscord = m.customDiscordName || m.linkedUser?.name || null;
               return (
-                <tr key={m.id} className={!m.wvwMember && m.status === 'ACTIVE' ? 'row-warning' : ''}>
+                <tr key={m.id} className={!m.wvwMember && m.trackingStatus === 'TRACKED' ? 'row-warning' : ''}>
                   {visibleCols.accountName && <td><strong>{m.accountName}</strong></td>}
                   {visibleCols.status && (
                     <td>
-                      <span className={`status-badge status-${m.status.toLowerCase()}`}>
-                        {m.status}
+                      <span className={`status-badge ${m.trackingStatus === "TRACKED" ? "status-tracked" : m.exitReason === "KICKED" ? "status-untracked-kicked" : "status-untracked"}`}>
+                        {m.trackingStatus === "TRACKED"
+                          ? t("trackingTracked")
+                          : m.exitReason === "KICKED"
+                            ? t("trackingUntrackedKicked")
+                            : t("trackingUntrackedLeft")}
                       </span>
                     </td>
                   )}

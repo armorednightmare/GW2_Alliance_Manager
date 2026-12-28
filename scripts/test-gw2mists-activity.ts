@@ -260,7 +260,7 @@ async function main() {
   const db = await initFirestoreReadOnly(opts.projectId);
   const snap = await db
     .collection("members")
-    .where("status", "==", "ACTIVE")
+    .where("trackingStatus", "==", "TRACKED")
     .where("isAllianceMember", "==", true)
     .get();
 

@@ -40,7 +40,7 @@ export default function GuildsClient({ initialGuilds, totalWvwMembers, members, 
 
     const result = subGuilds.map((g, i) => {
       const wvwInGuild = members.filter(m =>
-        m.status === "ACTIVE" &&
+        m.trackingStatus === "TRACKED" &&
         m.wvwMember &&
         (m.guilds || []).some((mg: any) => mg.id === g.id)
       );
@@ -77,14 +77,14 @@ export default function GuildsClient({ initialGuilds, totalWvwMembers, members, 
     }).filter(s => s.wvwTotal > 0);
 
     const andereWvw = members.filter(m =>
-      m.status === "ACTIVE" &&
+      m.trackingStatus === "TRACKED" &&
       m.wvwMember &&
       m.isAllianceMember &&
       !(m.guilds || []).some((mg: any) => subGuildIds.has(mg.id))
     );
     
     const andereAll = members.filter(m =>
-      m.status === "ACTIVE" &&
+      m.trackingStatus === "TRACKED" &&
       m.isAllianceMember &&
       !(m.guilds || []).some((mg: any) => subGuildIds.has(mg.id))
     );

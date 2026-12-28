@@ -9,7 +9,7 @@ Die Anwendung nutzt **Firebase Firestore** als primäre Datenbank. Ein lokales D
 ### Daten-Modell (Firestore)
 - `settings/system`: Globale Allianz-Einstellungen (`allianceName`, `logoUrl`, `colorPrimary`/`colorAccent`/`colorBg`, `apiSyncInterval`, `editableAllianceRanks`, `lastSync`, `lastGw2MistsSync`).
 - `guilds/{guildId}`: Informationen über synchronisierte Gilden (`name`, `tag`, `leaderToken`, `isAllianceGuild`, `isManual`).
-- `members/{memberId}`: Mitglieder-Daten inklusive Sub-Collection `history`. Status-Werte: `ACTIVE`, `INACTIVE_LEFT`, `INACTIVE_KICKED`. GW2Mists-Felder: `gw2mistsActivity` (`status`/`kills`/`matchedStat`/`matchedValue`/`checkedAt` der aktuellen Season), `prevSeasonActivity` + `prevSeasonKey` (Backup der Vor-Season, werden beim Season-Rollover geschrieben) – Details in `docs/TECHNICAL.md`.
+- `members/{memberId}`: Mitglieder-Daten inklusive Sub-Collection `history`. Tracking: `trackingStatus` (`TRACKED`/`UNTRACKED`) + optionales `exitReason` (`LEFT`/`KICKED`, nur bei `UNTRACKED`; ersetzt das frühere `status`-Feld). GW2Mists-Felder: `gw2mistsActivity` (`status`/`kills`/`matchedStat`/`matchedValue`/`checkedAt` der aktuellen Season), `prevSeasonActivity` + `prevSeasonKey` (Backup der Vor-Season, werden beim Season-Rollover geschrieben) – Details in `docs/TECHNICAL.md`.
 - `members/{memberId}/history/{eventId}`: Historie von Rangänderungen, Beitritten etc.
 - `users/{userId}`: Web-Benutzer (Admins, Leiter) mit Verknüpfung zu GW2-Mitgliedern (`memberId`, `role`, `discordId`, `lastLoginAt`, `managedGuildIds`).
 - `roles/{roleId}`: Manuelle Rollendefinitionen.

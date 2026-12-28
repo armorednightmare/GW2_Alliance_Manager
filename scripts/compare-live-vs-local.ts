@@ -20,11 +20,11 @@ async function compare() {
     return;
   }
   const backup = JSON.parse(fs.readFileSync(backupPath, "utf-8"));
-  const liveMembers = (backup.collections.members || []).filter((m: any) => m.status === "ACTIVE" && m.isAllianceMember === true);
+  const liveMembers = (backup.collections.members || []).filter((m: any) => m.trackingStatus === "TRACKED" && m.isAllianceMember === true);
   const liveMap = new Map(liveMembers.map((m: any) => [m.accountName.toLowerCase(), m]));
 
   // 3. Lokale Daten aus Emulator laden
-  const localSnap = await localDb.collection("members").where("status", "==", "ACTIVE").where("isAllianceMember", "==", true).get();
+  const localSnap = await localDb.collection("members").where("trackingStatus", "==", "TRACKED").where("isAllianceMember", "==", true).get();
   const localMembers = localSnap.docs.map(d => ({ id: d.id, ...d.data() } as any));
   const localMap = new Map(localMembers.map((m: any) => [m.accountName.toLowerCase(), m]));
 

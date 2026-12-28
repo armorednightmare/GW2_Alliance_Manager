@@ -22,7 +22,7 @@ export default async function GuildsPage() {
   });
 
   // Fetch all active members to calculate stats in-memory
-  const activeMembersSnapshot = await db.collection("members").where("status", "==", "ACTIVE").get();
+  const activeMembersSnapshot = await db.collection("members").where("trackingStatus", "==", "TRACKED").get();
   const activeMembers = activeMembersSnapshot.docs.map(doc => doc.data()) as any[];
 
   const guildsWithStats = guilds.map((g: any) => {

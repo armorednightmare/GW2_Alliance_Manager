@@ -417,7 +417,7 @@ export async function syncGw2MistsActivity(
     return logs;
   }
 
-  const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").get();
+  const membersSnap = await db.collection("members").where("trackingStatus", "==", "TRACKED").get();
   const members = membersSnap.docs
     .map((doc) => ({
       id: doc.id,
@@ -819,7 +819,7 @@ export async function backfillAccumulatedActivity(
     }
 
     // Aktive Member (Population + Carry-Abfrage) und Fenster-Punkte aller Member
-    const membersSnap = await db.collection("members").where("status", "==", "ACTIVE").select("gw2mistsActivity").get();
+    const membersSnap = await db.collection("members").where("trackingStatus", "==", "TRACKED").select("gw2mistsActivity").get();
     const memberIds = membersSnap.docs.map((d) => d.id);
     const registeredPlayers = memberIds.length;
 

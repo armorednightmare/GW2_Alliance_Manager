@@ -60,8 +60,8 @@ export default function ProfileViewClient({ sanitizedUser, sanitizedMember }: { 
               <div>
                 <label style={{ fontSize: '0.8rem', opacity: 0.6 }}>{t("statusTitle")}</label>
                 <div>
-                  <span className={`status-badge status-${sanitizedMember.status.toLowerCase()}`}>
-                    {sanitizedMember.status}
+                  <span className={`status-badge ${sanitizedMember.trackingStatus === "TRACKED" ? "status-tracked" : sanitizedMember.exitReason === "KICKED" ? "status-untracked-kicked" : "status-untracked"}`}>
+                    {sanitizedMember.trackingStatus === "TRACKED" ? t("trackingTracked") : sanitizedMember.exitReason === "KICKED" ? t("trackingUntrackedKicked") : t("trackingUntrackedLeft")}
                   </span>
                 </div>
               </div>

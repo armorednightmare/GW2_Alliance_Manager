@@ -159,6 +159,8 @@ export async function syncAllGuildRosters(opts: { runId?: string } = {}) {
 
           if (remainingGuilds.length === 0) {
             updateData.status = kicker ? "INACTIVE_KICKED" : "INACTIVE_LEFT";
+            updateData.trackingStatus = "UNTRACKED";
+            updateData.exitReason = kicker ? "KICKED" : "LEFT";
             updateData.isAllianceMember = false;
             updateData.wvwMember = false;
             updateData.leftAt = new Date();
@@ -206,6 +208,8 @@ export async function syncAllGuildRosters(opts: { runId?: string } = {}) {
               guilds: updatedGuilds,
               guildIds: updatedGuilds.map((g: any) => g.id),
               status: "ACTIVE",
+              trackingStatus: "TRACKED",
+              exitReason: null,
               lastUpdatedAt: new Date()
             };
             if (guild.isAllianceGuild) {
@@ -277,6 +281,8 @@ export async function syncAllGuildRosters(opts: { runId?: string } = {}) {
         const memberData: any = {
           accountName: accountName,
           status: "ACTIVE",
+          trackingStatus: "TRACKED",
+          exitReason: null,
           lastUpdatedAt: new Date(),
           guilds: newGuildsArray,
           guildIds: newGuildsArray.map((g: any) => g.id),

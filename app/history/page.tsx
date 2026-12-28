@@ -80,7 +80,7 @@ export default async function HistoryPage() {
         const isComment = eventType === "COMMENT_ADDED" || eventType === "COMMENT_CHANGED";
         if (isComment) return false;
 
-        const isAllianceRelevant = h.member.isAllianceMember || h.member.status === "INACTIVE_LEFT" || h.member.status === "INACTIVE_KICKED";
+        const isAllianceRelevant = h.member.isAllianceMember || h.member.trackingStatus === "UNTRACKED";
         if (!isAllianceRelevant) return false;
 
         const isPublicEvent = ["RANK_CHANGE", "WVW_STATUS_CHANGE", "JOINED", "LEFT", "INVITED"].includes(eventType);

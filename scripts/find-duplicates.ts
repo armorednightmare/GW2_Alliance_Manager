@@ -9,7 +9,7 @@ const db = admin.firestore();
 
 async function findDuplicates() {
   console.log("🔍 Suche nach Duplikaten in der Live-Datenbank...");
-  const snap = await db.collection("members").where("status", "==", "ACTIVE").where("isAllianceMember", "==", true).get();
+  const snap = await db.collection("members").where("trackingStatus", "==", "TRACKED").where("isAllianceMember", "==", true).get();
   
   console.log(`📊 Gefundene aktive Mitglieder: ${snap.size}`);
   

@@ -63,10 +63,10 @@ export default async function MembersPage() {
      members = members.filter((m: any) => 
         m.isAllianceMember || 
         (m.guilds || []).some((g: any) => managedIds.includes(g.id)) ||
-        ((m.status === "INACTIVE_LEFT" || m.status === "INACTIVE_KICKED") && (m.pastGuildIds || []).some((id: string) => managedIds.includes(id)))
+        (m.trackingStatus === "UNTRACKED" && (m.pastGuildIds || []).some((id: string) => managedIds.includes(id)))
      );
   } else if (user.role === "ALLIANCE_LEADER") {
-     members = members.filter((m: any) => m.isAllianceMember || m.status === "INACTIVE_LEFT" || m.status === "INACTIVE_KICKED");
+     members = members.filter((m: any) => m.isAllianceMember || m.trackingStatus === "UNTRACKED");
   }
 
   const allianceGuildSnapshot = await db.collection("guilds").where("isAllianceGuild", "==", true).limit(1).get();

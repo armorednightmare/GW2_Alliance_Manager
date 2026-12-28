@@ -423,6 +423,8 @@ export async function deleteGuild(guildId: string) {
     // If member has no guilds left, mark as inactive
     if (remainingGuilds.length === 0) {
       updateData.status = "INACTIVE_LEFT";
+      updateData.trackingStatus = "UNTRACKED";
+      updateData.exitReason = "LEFT";
       updateData.isAllianceMember = false;
       updateData.wvwMember = false;
       updateData.leftAt = new Date();
@@ -993,6 +995,8 @@ export async function executeMemberImport(selectedItems: any[], overwriteConflic
       const memberData: any = {
         accountName: item.accountName,
         status: "ACTIVE",
+        trackingStatus: "TRACKED",
+        exitReason: null,
         isAllianceMember: true,
         updatedAt: new Date()
       };

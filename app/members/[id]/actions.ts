@@ -175,6 +175,8 @@ export async function removeMemberFromManualGuild(data: FormData) {
 
   if (remainingGuilds.length === 0) {
     updateData.status = "INACTIVE_KICKED";
+    updateData.trackingStatus = "UNTRACKED";
+    updateData.exitReason = "KICKED";
     updateData.isAllianceMember = false;
     updateData.wvwMember = false;
     updateData.leftAt = new Date();
