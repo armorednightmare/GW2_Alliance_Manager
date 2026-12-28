@@ -1,8 +1,14 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Standard: alles verweigern. Die App liest/schreibt ausschließlich
+    // serverseitig über den Firebase Admin SDK (lib/firebase-admin.ts),
+    // der diese Regeln umgeht. Es gibt KEIN Client-SDK in der App –
+    // direkter Browser-/API-Zugriff auf Firestore ist daher nie nötig.
+    // (Vorher: allow read, write: if true; – öffentlich les- und schreibbar.)
     match /{document=**} {
-      allow read, write: if true; // Deny all by default in production, but allow for now
+      allow read, write: if false;
     }
   }
 }
