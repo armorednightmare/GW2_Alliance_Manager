@@ -76,7 +76,7 @@ export default function Header({ allianceName = "Alliance Manager", logoUrl }: H
             <span className="user-greeting">
               {t("loggedInAs")} {session.user?.name || session.user?.email} ({(session.user as any)?.role})
             </span>
-            <button className="btn-logout" onClick={() => signOut()}>{t("logout")}</button>
+            <button className="btn-logout" onClick={() => signOut({ callbackUrl: "/login" })}>{t("logout")}</button>
           </>
         ) : (
           <Link href="/login" className="btn-login">{t("login")}</Link>

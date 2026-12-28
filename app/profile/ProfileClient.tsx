@@ -158,7 +158,7 @@ export default function ProfileClient({ isLinked, userRole }: { isLinked: boolea
               if (!confirm("Möchten Sie Ihren gesamten Account WIRKLICH löschen? Dies kann nicht rückgängig gemacht werden!")) return;
               setMsg("Lösche Account...");
               await deleteMyAccount();
-              signOut({ callbackUrl: '/' });
+              signOut({ callbackUrl: '/login' });
             }} style={{ padding: '0.6rem 1rem', background: 'var(--danger-color, #e74c3c)', color: 'white', fontWeight: 'bold', border: 'none', cursor: 'pointer', borderRadius: '4px' }}>
               Account permanent löschen
             </button>
