@@ -535,7 +535,7 @@ export default function MembersClient({
                     </td>
                   )}
                   <td>
-                    <Link href={`/members/${m.id}`} className="btn-details">{t("details")}</Link>
+                    <Link href={`/members/${encodeURIComponent(m.accountName || m.id)}`} className="btn-details">{t("details")}</Link>
                   </td>
                 </tr>
               );

@@ -404,7 +404,7 @@ export default function DashboardClient({
                           {(m.guilds || []).map((mg: any) => `[${mg.tag}]`).join(' ')}
                         </div>
                       </div>
-                      <Link href={`/members/${m.id}`} className="btn-small">{t("profile")}</Link>
+                      <Link href={`/members/${encodeURIComponent(m.accountName || m.id)}`} className="btn-small">{t("profile")}</Link>
                     </li>
                   );
                 })}

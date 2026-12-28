@@ -189,7 +189,7 @@ export default function HistoryClient({ initialHistory, initialTotal, unauthoriz
                   </td>
                   <td style={{ padding: "1rem", borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
                     {(h.memberId || h.member?.id) && (
-                      <Link href={`/members/${h.memberId || h.member.id}`} className="btn-details">{t("profile")}</Link>
+                      <Link href={`/members/${encodeURIComponent(h.member?.accountName || h.memberId || h.member.id)}`} className="btn-details">{t("profile")}</Link>
                     )}
                   </td>
                 </tr>

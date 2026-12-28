@@ -85,14 +85,31 @@ function buildVirtualHistoryPoints(changePoints: any[], syncTimesRaw: string[], 
 
 
 export default async function MemberDetailPage({ params }: { params: { id: string } }) {
-  const memberDoc = await db.collection("members").doc(params.id).get();
-  
-  if (!memberDoc.exists) return notFound();
-  
+  // Auth zuerst prüfen, damit Namen nicht unauthentifiziert aufgezählt werden können.
+  const sessionEarly = await getServerSession(authOptions);
+  if (!sessionEarly) redirect("/login");
+
+  // Auflösung: params.id ist entweder die Firestore-Doc-ID (Bestandslinks)
+  // oder der GW2-Accountname (neue Links, z.B. "Armored Nightmare.1783").
+  // Sicherheit: Doc-ID hat Vorrang; der Namens-Fallback ist exakt und
+  // verlangt genau einen Treffer (Dubletten -> 404). Nach der Auflösung
+  // wird ausschließlich mit der echten Doc-ID weitergearbeitet.
+  let memberDoc = await db.collection("members").doc(params.id).get();
+  if (!memberDoc.exists) {
+    const byName = await db
+      .collection("members")
+      .where("accountName", "==", params.id)
+      .limit(2)
+      .get();
+    if (byName.size !== 1) return notFound();
+    memberDoc = byName.docs[0];
+  }
+  const resolvedMemberId = memberDoc.id;
+
   const member = { id: memberDoc.id, ...memberDoc.data() } as any;
 
-  // Linked User lookup
-  const linkedUserSnapshot = await db.collection("users").where("memberId", "==", params.id).limit(1).get();
+  // Linked User lookup (immer über die echte Doc-ID)
+  const linkedUserSnapshot = await db.collection("users").where("memberId", "==", resolvedMemberId).limit(1).get();
   const linkedUser = linkedUserSnapshot.empty ? null : { id: linkedUserSnapshot.docs[0].id, ...linkedUserSnapshot.docs[0].data() };
   member.linkedUser = linkedUser;
 
@@ -106,9 +123,7 @@ export default async function MemberDetailPage({ params }: { params: { id: strin
 
   if (!member) return notFound();
 
-  const session = await getServerSession(authOptions);
-  if (!session) redirect("/login");
-  const user = (session as any)?.user as AuthUser | undefined;
+  const user = (sessionEarly as any)?.user as AuthUser | undefined;
 
   // Mask ranks for guilds the user is not part of
   const maskedGuilds = (member.guilds || []).map((mg: any) => ({
