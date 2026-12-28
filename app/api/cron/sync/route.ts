@@ -5,7 +5,7 @@ import { createJobRunId, logJobEvent, withJob } from "@/lib/job-log";
 export const dynamic = 'force-dynamic';
 
 // This could be called by a Cron Service like Vercel Cron or a raw curl request
-export async function GET(request: Request) {
+async function handle(request: Request) {
   const runId = createJobRunId();
   const routeStartedAt = Date.now();
   logJobEvent({ job: "cron/http-request", runId, phase: "start", path: "/api/cron/sync" });
@@ -122,5 +122,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  return GET(request);
+  return handle(request);
+}
+
+export async function GET() {
+  // Nur POST: schreibende Cron-Logik nicht per GET/Crawler auslösen.
+  return NextResponse.json({ success: false, error: "Method not allowed" }, { status: 405 });
 }

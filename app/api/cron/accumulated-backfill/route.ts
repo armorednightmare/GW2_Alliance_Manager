@@ -21,9 +21,13 @@ async function handle(request: Request) {
 
   const token = authHeader.split(" ")[1] || authHeader;
   const customSecret = process.env.CRON_SECRET;
+  if (!customSecret) {
+    logJobEvent({ job: "cron/accumulated-backfill", runId, phase: "error", error: "CRON_SECRET not configured" });
+    return NextResponse.json({ success: false, error: "CRON_SECRET not configured" }, { status: 500 });
+  }
   const isSecretMatch = token === customSecret || authHeader === `Bearer ${customSecret}`;
 
-  if (!(customSecret && isSecretMatch)) {
+  if (!isSecretMatch) {
     try {
       const { OAuth2Client } = await import("google-auth-library");
       const client = new OAuth2Client();
@@ -53,10 +57,10 @@ async function handle(request: Request) {
   }
 }
 
-export async function GET(request: Request) {
+export async function POST(request: Request) {
   return handle(request);
 }
 
-export async function POST(request: Request) {
-  return handle(request);
+export async function GET() {
+  return NextResponse.json({ success: false, error: "Method not allowed" }, { status: 405 });
 }

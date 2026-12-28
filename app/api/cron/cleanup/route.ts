@@ -3,9 +3,15 @@ import { db } from "@/lib/firebase-admin";
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
+// Nur POST: GET mit Schreibzugriffen nicht von Proxies/Crawlern auslösbar machen.
+// Kein Fallback-Secret: ohne CRON_SECRET ist der Endpunkt gesperrt.
+async function handle(request: Request) {
+  const cronSecret = process.env.CRON_SECRET;
+  if (!cronSecret) {
+    return NextResponse.json({ success: false, error: "CRON_SECRET not configured" }, { status: 500 });
+  }
   const authHeader = request.headers.get("Authorization");
-  const expectedToken = `Bearer ${process.env.CRON_SECRET || "default_cron_secret"}`;
+  const expectedToken = `Bearer ${cronSecret}`;
   
   // Quick auth check (you can trigger this manually with the secret)
   if (authHeader !== expectedToken) {
@@ -46,4 +52,12 @@ export async function GET(request: Request) {
   } catch(e: any) {
     return NextResponse.json({ success: false, error: e.message }, { status: 500 });
   }
+}
+
+export async function POST(request: Request) {
+  return handle(request);
+}
+
+export async function GET() {
+  return NextResponse.json({ success: false, error: "Method not allowed" }, { status: 405 });
 }
