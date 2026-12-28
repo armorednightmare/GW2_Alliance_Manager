@@ -321,20 +321,9 @@ function KillsHistoryChart({ points, seasonBoundaries, t, lang }: any) {
         )}
         <path className="season-chart-line" d={path} />
         {visible.map((p: any, i: number) => (
-          <circle
+          <g
             key={`${p.ts}-${i}`}
-            className={
-              p.isChange === false
-                ? hoveredIndex === i
-                  ? "season-chart-virtual-point season-chart-point-active"
-                  : "season-chart-virtual-point"
-                : hoveredIndex === i
-                  ? "season-chart-point season-chart-point-active"
-                  : "season-chart-point"
-            }
-            cx={x(times[i])}
-            cy={y(Number(p.value))}
-            r={hoveredIndex === i ? (p.isChange === false ? 3.5 : 5) : p.isChange === false ? 1.8 : 3}
+            className="season-chart-point-group"
             tabIndex={0}
             onMouseEnter={() => setHoveredIndex(i)}
             onMouseLeave={() => setHoveredIndex(null)}
@@ -342,10 +331,25 @@ function KillsHistoryChart({ points, seasonBoundaries, t, lang }: any) {
             onBlur={() => setHoveredIndex(null)}
             onClick={() => setHoveredIndex((cur) => (cur === i ? null : i))}
           >
+            <circle className="season-chart-hitbox" cx={x(times[i])} cy={y(Number(p.value))} r={10} />
+            <circle
+              className={
+                p.isChange === false
+                  ? hoveredIndex === i
+                    ? "season-chart-virtual-point season-chart-point-active"
+                    : "season-chart-virtual-point"
+                  : hoveredIndex === i
+                    ? "season-chart-point season-chart-point-active"
+                    : "season-chart-point"
+              }
+              cx={x(times[i])}
+              cy={y(Number(p.value))}
+              r={hoveredIndex === i ? (p.isChange === false ? 3.5 : 5) : p.isChange === false ? 1.8 : 3}
+            />
             <title>
               {`${new Date(times[i]).toLocaleString(locale)} – ${Number(p.value).toLocaleString(locale)} ${metricLabel} (${statusLabel(p.status)})`}
             </title>
-          </circle>
+          </g>
         ))}
         {xTickTimes.map((tickTime, i) => (
           <text
@@ -412,7 +416,7 @@ export default function MemberDetailClient({
       <div className="member-profile-grid">
         <div className="member-profile-main">
           <h3>{t("generalDetails")}</h3>
-          <p><strong>{t("statusTitle")}:</strong> {sanitizedMember.status}</p>
+          <p><strong>{t("statusTitle")}:</strong> {sanitizedMember.trackingStatus === "TRACKED" ? t("trackingTracked") : sanitizedMember.exitReason === "KICKED" ? t("trackingUntrackedKicked") : t("trackingUntrackedLeft")}</p>
           <p><strong>{t("wvwStatus")}:</strong> {sanitizedMember.wvwMember ? t("yes") : t("no")}</p>
           <p><strong>{t("allianceMemberAsk")}:</strong> {sanitizedMember.isAllianceMember ? t("yes") : t("no")}</p>
           {sanitizedMember.invitedBy && <p><strong>{t("invitedBy")}:</strong> {sanitizedMember.invitedBy}</p>}

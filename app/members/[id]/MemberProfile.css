@@ -123,6 +123,19 @@
   margin: 0 0 0.5rem;
 }
 
+/* Stabile Hover-Zone je Punkt (groß, unsichtbar) – verhindert Flackern
+   bei den winzigen virtuellen Punkten, deren sichtbarer Radius wechselt. */
+.season-chart-hitbox {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+}
+
+.season-chart-point-group {
+  cursor: pointer;
+  outline: none;
+}
+
 .season-chart-tooltip {
   position: absolute;
   background: rgba(10, 12, 16, 0.94);
