@@ -38,7 +38,7 @@ export default function ProfileViewClient({ sanitizedUser, sanitizedMember }: { 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           {sanitizedUser.discordId ? (
             <span style={{ color: '#5865F2', fontWeight: 'bold' }}>🎮 Discord</span>
-          ) : !sanitizedUser.passwordHash ? (
+          ) : !sanitizedUser.hasPasswordHash ? (
             <span style={{ color: '#DB4437', fontWeight: 'bold' }}>📧 Google</span>
           ) : (
             <span style={{ fontWeight: 'bold' }}>👤 {t("manualAccount")} {sanitizedUser.email && <span style={{ opacity: 0.7, fontWeight: 'normal' }}>({sanitizedUser.email})</span>}</span>

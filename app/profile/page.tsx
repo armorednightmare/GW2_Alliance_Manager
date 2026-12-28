@@ -52,7 +52,9 @@ export default async function ProfilePage() {
   }
 
   const sanitizedMember = sanitizeData(member);
-  const sanitizedUser = sanitizeData(user);
+  // User-Daten für den Client: Passwort-Hash NIEMALS mitgeben, nur ob einer existiert.
+  const { passwordHash: _passwordHash, ...safeUser } = user as any;
+  const sanitizedUser = sanitizeData({ ...safeUser, hasPasswordHash: !!_passwordHash });
 
   return <ProfileViewClient sanitizedUser={sanitizedUser} sanitizedMember={sanitizedMember} />;
 }
