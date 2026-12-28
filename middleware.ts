@@ -5,17 +5,24 @@ import { getToken } from "next-auth/jwt";
 import { logUserActivity } from "@/lib/activity-log";
 
 /**
- * Aktivitäts-Logging: Jede echte Seiten-Navigation eines eingeloggten Users
+ * Aktivitäts-Logging: Jede echte Nutzer-Navigation eines eingeloggten Users
  * wird als VISIT-Zeile in Cloud Logging geschrieben (Pfad ohne Query-String,
- * keine Tokens/IPs). Prefetch/RSC-Payloads werden ausgefiltert – sie sind
- * keine Nutzerbesuche. Der Schutz (next-auth/middleware) bleibt unverändert
- * davor/dahinter wirksam; Logging darf die Anfrage nie brechen.
+ * keine Tokens/IPs). Erfasst werden:
+ * - voller Reload/Direktaufruf (Accept: text/html),
+ * - Client-Navigation ohne Reload (RSC-Payload, aber NICHT Prefetch).
+ * Hover-Prefetches (`next-router-prefetch` / `purpose: prefetch`) sind keine
+ * Besuche und werden ausgefiltert. Der Schutz (next-auth/middleware) bleibt
+ * unverändert wirksam; Logging darf die Anfrage nie brechen.
  */
 async function visitLoggingMiddleware(request: NextRequest) {
   const accept = request.headers.get("accept") || "";
   const isHtmlNavigation = accept.includes("text/html");
-  const isRsc = request.headers.has("rsc") || request.headers.has("next-router-prefetch");
-  if (isHtmlNavigation && !isRsc) {
+  const isPrefetch =
+    request.headers.has("next-router-prefetch") ||
+    (request.headers.get("purpose") || "").toLowerCase().includes("prefetch");
+  const isClientNavigation = request.headers.has("rsc") && !isPrefetch;
+
+  if (!isPrefetch && (isHtmlNavigation || isClientNavigation)) {
     try {
       const token: any = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET });
       if (token?.id || token?.email || token?.name) {
@@ -26,6 +33,7 @@ async function visitLoggingMiddleware(request: NextRequest) {
           email: token.email ?? null,
           role: token.role ?? null,
           path: request.nextUrl.pathname,
+          navigationType: isClientNavigation ? "client" : "full",
         });
       }
     } catch {

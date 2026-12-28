@@ -8,6 +8,8 @@ export interface UserActivityLogEntry {
   provider?: string | null;
   /** Nur VISIT: besuchte Seite (Pfad ohne Query-String). */
   path?: string | null;
+  /** Nur VISIT: "full" = voller Reload, "client" = Client-Navigation ohne Reload. */
+  navigationType?: "full" | "client" | null;
 }
 
 /**
@@ -33,6 +35,7 @@ export function logUserActivity(entry: UserActivityLogEntry): void {
       ["memberId", entry.memberId],
       ["provider", entry.provider],
       ["path", entry.path],
+      ["navigationType", entry.navigationType],
     ];
     for (const [key, value] of fields) {
       if (value) payload[key] = String(value);
