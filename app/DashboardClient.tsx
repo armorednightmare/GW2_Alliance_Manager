@@ -431,19 +431,25 @@ export default function DashboardClient({
             {recentHistory.map((h: any) => {
               const memberName = h.member?.accountName || t("unknown");
               const eventTypeTranslated = (h.eventType || h.type || "").replace(/_/g, ' ');
+              const profileHref = h.member?.accountName || h.member?.id
+                ? `/members/${encodeURIComponent(h.member?.accountName || h.member.id)}`
+                : null;
               return (
-                <li key={h.id} style={{ padding: 0 }}>
+                <li key={h.id} className="history-entry" style={{ padding: 0 }}>
                   <Link
                     href={`/history#hist-${h.id}`}
-                    style={{ display: "flex", alignItems: "center", width: "100%", padding: "0.8rem", color: "inherit", textDecoration: "none" }}
+                    className="history-entry-main"
                   >
-                    <DateDisplay 
-                      date={h.createdAt} 
-                      className="time" 
-                      style={{ marginRight: '1rem', opacity: 0.7 }} 
+                    <DateDisplay
+                      date={h.createdAt}
+                      className="time"
+                      style={{ marginRight: '1rem', opacity: 0.7 }}
                     />
                     <span className="event">{memberName} ➔ {eventTypeTranslated}</span>
                   </Link>
+                  {profileHref && (
+                    <Link href={profileHref} className="btn-small history-profile-btn">{t("profile")}</Link>
+                  )}
                 </li>
               );
             })}

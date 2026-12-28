@@ -173,6 +173,29 @@
   margin-right: 0.5rem;
 }
 
+/* Zeile: Haupt-Link (Historie) + separater Profil-Button rechts */
+.history-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.history-entry-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  padding: 0.8rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.history-profile-btn {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
 .success-msg {
   background: rgba(39, 174, 96, 0.1);
   color: #2ecc71;
