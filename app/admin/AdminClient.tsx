@@ -46,7 +46,7 @@ export default function AdminClient({
         <>
           <div style={PANEL_STYLE}>
             <h2 style={{ margin: "0 0 0.5rem 0" }}>{t("adminUserMgmt")}</h2>
-            <UserManagementClient users={users} guilds={allGuilds} />
+            <UserManagementClient users={users} guilds={allGuilds} currentUserRole={user.role} />
           </div>
 
           <div style={PANEL_STYLE}>

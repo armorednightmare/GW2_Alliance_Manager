@@ -28,6 +28,25 @@ async function requireAdmin(): Promise<UserSession> {
   return session;
 }
 
+/**
+ * Strikter Admin-Check: ausschließlich Rolle ADMIN.
+ * ALLIANCE_LEADER darf nichts an ADMIN-Accounts ändern, niemanden zum Admin
+ * machen und den letzten Admin weder degradieren noch löschen.
+ */
+async function requireTrueAdmin(): Promise<UserSession> {
+  const session = (await getServerSession(authOptions)) as UserSession | null;
+  const role = session?.user?.role;
+  if (!session || role !== "ADMIN") {
+    throw new Error("Nicht autorisiert (nur Administratoren)");
+  }
+  return session;
+}
+
+async function countAdmins(): Promise<number> {
+  const snap = await db.collection("users").where("role", "==", "ADMIN").count().get();
+  return snap.data().count;
+}
+
 
 async function requireAllianceLeader(): Promise<UserSession> {
   const session = (await getServerSession(authOptions)) as UserSession | null;
@@ -96,10 +115,34 @@ export async function saveSyncSettings(data: FormData) {
 
 // ── User Management ──────────────────────────────────────────────────────────
 export async function changeUserRole(userId: string, role: string) {
-  await requireAdmin();
-  await db.collection("users").doc(userId).update({
-    role: role
+  const actor = await requireTrueAdmin();
+  const userRef = db.collection("users").doc(userId);
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new Error("Benutzer nicht gefunden");
+    const currentRole = snap.data()?.role as string | undefined;
+
+    if (role === currentRole) return; // keine Änderung
+
+    // Niemanden zum Admin machen außer durch einen Admin (Actor ist per
+    // requireTrueAdmin() immer ADMIN – der Check bleibt als explizite Regel).
+    if (role === "ADMIN" && actor.user.role !== "ADMIN") {
+      throw new Error("Nur Administratoren können Admin-Rollen vergeben");
+    }
+
+    // Admin-Rolle wegnehmen: nur durch einen Admin und nur, wenn danach
+    // mindestens ein weiterer Admin übrig bleibt.
+    if (currentRole === "ADMIN") {
+      const admins = await countAdmins();
+      if (admins <= 1) {
+        throw new Error("Der letzte Administrator kann nicht degradiert werden");
+      }
+    }
+
+    tx.update(userRef, { role });
   });
+
   revalidatePath("/admin");
 }
 
@@ -107,7 +150,7 @@ export async function changeUserRole(userId: string, role: string) {
  * Updates the collection of guilds a user is allowed to manage.
  */
 export async function updateUserManagedGuilds(userId: string, guildIds: string[]) {
-  await requireAdmin();
+  await requireTrueAdmin();
   await db.collection("users").doc(userId).update({
     managedGuildIds: guildIds
   });
@@ -115,13 +158,26 @@ export async function updateUserManagedGuilds(userId: string, guildIds: string[]
 }
 
 export async function deleteUser(userId: string) {
-  await requireAdmin();
-  await db.collection("users").doc(userId).delete();
+  await requireTrueAdmin();
+  const userRef = db.collection("users").doc(userId);
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) return;
+    if (snap.data()?.role === "ADMIN") {
+      const admins = await countAdmins();
+      if (admins <= 1) {
+        throw new Error("Der letzte Administrator kann nicht gelöscht werden");
+      }
+    }
+    tx.delete(userRef);
+  });
+
   revalidatePath("/admin");
 }
 
 export async function resetUserPassword(userId: string, newPassword: string) {
-  await requireAdmin();
+  await requireTrueAdmin();
   const hash = await bcrypt.hash(newPassword, 10);
   await db.collection("users").doc(userId).update({
     passwordHash: hash,
@@ -132,7 +188,7 @@ export async function resetUserPassword(userId: string, newPassword: string) {
 }
 
 export async function unlinkUserGw2(userId: string) {
-  await requireAdmin();
+  await requireTrueAdmin();
   await db.collection("users").doc(userId).update({
     memberId: null
   });
@@ -225,7 +281,7 @@ export async function deleteManualRole(data: FormData) {
 }
 
 export async function createManualUser(data: FormData) {
-  await requireAdmin();
+  await requireTrueAdmin();
   const username = data.get("username") as string;
   const password = data.get("password") as string;
   const role = data.get("role") as any;

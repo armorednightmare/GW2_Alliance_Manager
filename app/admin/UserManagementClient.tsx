@@ -41,7 +41,8 @@ interface Guild {
   tag: string;
 }
 
-export default function UserManagementClient({ users, guilds }: { users: User[], guilds: Guild[] }) {
+export default function UserManagementClient({ users, guilds, currentUserRole }: { users: User[], guilds: Guild[], currentUserRole?: string }) {
+  const isTrueAdmin = currentUserRole === "ADMIN";
 
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string>("");
@@ -273,6 +274,10 @@ export default function UserManagementClient({ users, guilds }: { users: User[],
           <tbody>
             {localUsers.map((u: User) => {
                 const managedIds = (u.managedGuilds || []).map((g: ManagedGuild) => g.id);
+                // Admin-Zeilen sind für Nicht-Admins (z.B. ALLIANCE_LEADER) gesperrt:
+                // Rolle/Löschen serverseitig nur durch ADMINs möglich.
+                const isAdminAccount = u.role === "ADMIN";
+                const adminLocked = isAdminAccount && !isTrueAdmin;
 
                 return (
               <tr key={u.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)" }}>
@@ -316,7 +321,8 @@ export default function UserManagementClient({ users, guilds }: { users: User[],
                       value={u.role}
                       onChange={(e: React.ChangeEvent<HTMLSelectElement>) => handleRoleChange(u.id, e.target.value)}
 
-                      disabled={busy?.startsWith(u.id)}
+                      disabled={busy?.startsWith(u.id) || adminLocked}
+                      title={adminLocked ? "Nur Administratoren können Admin-Rollen ändern" : undefined}
                       style={{
                         background: "rgba(255,255,255,0.08)",
                         color: ROLE_COLORS[u.role] || "white",
@@ -409,7 +415,8 @@ export default function UserManagementClient({ users, guilds }: { users: User[],
                 <td style={{ padding: "0.8rem 1rem" }}>
                   <button
                     onClick={() => handleDelete(u.id, u.name || "Unbekannt")}
-                    disabled={busy === u.id + "-del"}
+                    disabled={busy === u.id + "-del" || adminLocked}
+                    title={adminLocked ? "Nur Administratoren können Admin-Accounts löschen" : undefined}
                     style={{
                       padding: "0.4rem 0.8rem",
                       background: "rgba(231,76,60,0.15)",
