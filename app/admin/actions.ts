@@ -178,6 +178,9 @@ export async function deleteUser(userId: string) {
 
 export async function resetUserPassword(userId: string, newPassword: string) {
   await requireTrueAdmin();
+  if (!newPassword || newPassword.length < 10) {
+    throw new Error("Das neue Passwort muss mindestens 10 Zeichen lang sein.");
+  }
   const hash = await bcrypt.hash(newPassword, 10);
   await db.collection("users").doc(userId).update({
     passwordHash: hash,
@@ -287,6 +290,7 @@ export async function createManualUser(data: FormData) {
   const role = data.get("role") as any;
 
   if (!username || !password) throw new Error("Benutzername und Passwort sind erforderlich");
+  if (password.length < 10) throw new Error("Das Passwort muss mindestens 10 Zeichen lang sein.");
 
   const existing = await db.collection("users").where("name", "==", username).limit(1).get();
   if (!existing.empty) throw new Error("Dieser Benutzername existiert bereits");

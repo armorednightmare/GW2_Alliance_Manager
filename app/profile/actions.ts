@@ -79,8 +79,8 @@ export async function changePassword(currentUsername: string, currentPassword: s
     return { success: false, error: "Aktuelles Passwort ist falsch." };
   }
 
-  if (newPassword.length < 4) {
-    return { success: false, error: "Das neue Passwort muss mindestens 4 Zeichen lang sein." };
+  if (newPassword.length < 10) {
+    return { success: false, error: "Das neue Passwort muss mindestens 10 Zeichen lang sein." };
   }
 
   const hash = await bcrypt.hash(newPassword, 10);

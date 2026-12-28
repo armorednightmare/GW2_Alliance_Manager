@@ -237,5 +237,13 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: "jwt",
   },
-  secret: process.env.NEXTAUTH_SECRET || "change-me-next-auth-secret-123",
+  // Kein Fallback-Secret: fehlt NEXTAUTH_SECRET, muss die App sichtbar fehlschlagen
+  // statt mit einem öffentlich bekannten Schlüssel Sessions zu signieren.
+  secret: process.env.NEXTAUTH_SECRET as string,
+  cookies: {
+    sessionToken: {
+      name: process.env.NODE_ENV === "production" ? "__Secure-next-auth.session-token" : "next-auth.session-token",
+      options: { httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production" },
+    },
+  },
 };
