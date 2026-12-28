@@ -23,7 +23,7 @@ async function handle(request: Request) {
   const customSecret = process.env.CRON_SECRET;
   if (!customSecret) {
     logJobEvent({ job: "cron/accumulated-backfill", runId, phase: "error", error: "CRON_SECRET not configured" });
-    return NextResponse.json({ success: false, error: "CRON_SECRET not configured" }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Server configuration error" }, { status: 500 });
   }
   const isSecretMatch = token === customSecret || authHeader === `Bearer ${customSecret}`;
 
@@ -38,7 +38,7 @@ async function handle(request: Request) {
       }
     } catch (e: any) {
       logJobEvent({ job: "cron/accumulated-backfill", runId, phase: "error", error: e.message });
-      return NextResponse.json({ success: false, error: "Unauthorized", details: e.message }, { status: 401 });
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
   }
 
@@ -53,7 +53,7 @@ async function handle(request: Request) {
     return NextResponse.json({ success: true, job: "cron/accumulated-backfill", runId, ...result });
   } catch (e: any) {
     console.error("[cron/accumulated-backfill] Error:", e?.message || e);
-    return NextResponse.json({ success: false, error: e.message, job: "cron/accumulated-backfill", runId }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
   }
 }
 

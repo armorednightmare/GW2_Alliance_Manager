@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 async function handle(request: Request) {
   const cronSecret = process.env.CRON_SECRET;
   if (!cronSecret) {
-    return NextResponse.json({ success: false, error: "CRON_SECRET not configured" }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Server configuration error" }, { status: 500 });
   }
   const authHeader = request.headers.get("Authorization");
   const expectedToken = `Bearer ${cronSecret}`;
@@ -50,7 +50,8 @@ async function handle(request: Request) {
 
     return NextResponse.json({ success: true, message: `Cleaned up ${updatedCount} members.` });
   } catch(e: any) {
-    return NextResponse.json({ success: false, error: e.message }, { status: 500 });
+    console.error("[cron/cleanup] Error:", e?.message || e);
+    return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
   }
 }
 

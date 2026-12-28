@@ -13,7 +13,7 @@ async function handle(request: Request) {
   const authHeader = request.headers.get("Authorization");
   if (!authHeader) {
     logJobEvent({ job: "cron/auth", runId, phase: "error", error: "Missing Authorization header" });
-    return NextResponse.json({ success: false, error: "Missing Authorization header", job: "cron/auth", runId }, { status: 401 });
+    return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
 
   const token = authHeader.split(" ")[1] || authHeader;
@@ -38,7 +38,7 @@ async function handle(request: Request) {
     } catch (e: any) {
       console.error("Auth Error:", e.message);
       logJobEvent({ job: "cron/auth", runId, phase: "error", error: e.message });
-      return NextResponse.json({ success: false, error: "Unauthorized", details: e.message, job: "cron/auth", runId }, { status: 401 });
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
   }
 
@@ -117,7 +117,7 @@ async function handle(request: Request) {
     });
   } catch(e: any) {
     logJobEvent({ job: "cron/http-request", runId, phase: "error", elapsedMs: Date.now() - routeStartedAt, error: e.message });
-    return NextResponse.json({ success: false, error: e.message, job: "cron/http-request", runId }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Internal error" }, { status: 500 });
   }
 }
 
