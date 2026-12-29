@@ -32,6 +32,8 @@ async function requireAdmin(): Promise<UserSession> {
  * Strikter Admin-Check: ausschließlich Rolle ADMIN.
  * ALLIANCE_LEADER darf nichts an ADMIN-Accounts ändern, niemanden zum Admin
  * machen und den letzten Admin weder degradieren noch löschen.
+ * (Für die User-Verwaltung gilt stattdessen requireAdmin() +
+ * assertNotAdminTarget – siehe unten.)
  */
 async function requireTrueAdmin(): Promise<UserSession> {
   const session = (await getServerSession(authOptions)) as UserSession | null;
@@ -45,6 +47,46 @@ async function requireTrueAdmin(): Promise<UserSession> {
 async function countAdmins(): Promise<number> {
   const snap = await db.collection("users").where("role", "==", "ADMIN").count().get();
   return snap.data().count;
+}
+
+const VALID_ROLES = ["ADMIN", "ALLIANCE_LEADER", "GUILD_LEADER", "WEB_MEMBER", "NEW_USER"] as const;
+type ValidRole = (typeof VALID_ROLES)[number];
+
+function assertValidUserId(userId: unknown): asserts userId is string {
+  if (typeof userId !== "string" || !userId || userId.includes("/") || userId.includes("\\") || userId.includes("..")) {
+    throw new Error("Ungültige Benutzer-ID");
+  }
+}
+
+function assertValidRole(role: unknown): asserts role is ValidRole {
+  if (typeof role !== "string" || !(VALID_ROLES as readonly string[]).includes(role)) {
+    throw new Error("Ungültige Rolle");
+  }
+}
+
+function assertValidGuildIds(guildIds: unknown): asserts guildIds is string[] {
+  if (!Array.isArray(guildIds) || guildIds.some((g) => typeof g !== "string" || !g || g.includes("/") || g.includes("\\") || g.includes(".."))) {
+    throw new Error("Ungültige Gilden-IDs");
+  }
+}
+
+/**
+ * Ziel-Schutz für die User-Verwaltung: Ein ALLIANCE_LEADER (Frontend-Admin)
+ * darf normale Nutzer verwalten (Rollen inkl. GUILD_LEADER/ALLIANCE_LEADER
+ * ändern, löschen, Passwort/Gilden/GW2-Link ändern), aber niemals einen
+ * ADMIN-Account als Ziel berühren und niemals die Rolle ADMIN vergeben.
+ * Die Prüfung erfolgt serverseitig mit der FRISCH aus Firestore gelesenen
+ * Zielrolle – Client-Manipulation (UI/Code) kann sie nicht umgehen.
+ * Zusätzlich gilt der Letzter-Admin-Schutz aus requireTrueAdmin-Logik.
+ */
+function assertNotAdminTarget(actorRole: string, currentRole: string | undefined, newRole?: ValidRole) {
+  if (actorRole === "ADMIN") return;
+  if (currentRole === "ADMIN") {
+    throw new Error("Nur Administratoren dürfen ADMIN-Accounts verwalten");
+  }
+  if (newRole === "ADMIN") {
+    throw new Error("Nur Administratoren können Admin-Rollen vergeben");
+  }
 }
 
 
@@ -115,7 +157,9 @@ export async function saveSyncSettings(data: FormData) {
 
 // ── User Management ──────────────────────────────────────────────────────────
 export async function changeUserRole(userId: string, role: string) {
-  const actor = await requireTrueAdmin();
+  const actor = await requireAdmin();
+  assertValidUserId(userId);
+  assertValidRole(role);
   const userRef = db.collection("users").doc(userId);
 
   await db.runTransaction(async (tx) => {
@@ -125,14 +169,10 @@ export async function changeUserRole(userId: string, role: string) {
 
     if (role === currentRole) return; // keine Änderung
 
-    // Niemanden zum Admin machen außer durch einen Admin (Actor ist per
-    // requireTrueAdmin() immer ADMIN – der Check bleibt als explizite Regel).
-    if (role === "ADMIN" && actor.user.role !== "ADMIN") {
-      throw new Error("Nur Administratoren können Admin-Rollen vergeben");
-    }
+    // ALLIANCE_LEADER darf weder ADMIN-Ziele ändern noch ADMIN-Rollen vergeben.
+    assertNotAdminTarget(actor.user.role, currentRole, role);
 
-    // Admin-Rolle wegnehmen: nur durch einen Admin und nur, wenn danach
-    // mindestens ein weiterer Admin übrig bleibt.
+    // Admin-Rolle wegnehmen: nur wenn danach mindestens ein weiterer Admin bleibt.
     if (currentRole === "ADMIN") {
       const admins = await countAdmins();
       if (admins <= 1) {
@@ -150,20 +190,30 @@ export async function changeUserRole(userId: string, role: string) {
  * Updates the collection of guilds a user is allowed to manage.
  */
 export async function updateUserManagedGuilds(userId: string, guildIds: string[]) {
-  await requireTrueAdmin();
-  await db.collection("users").doc(userId).update({
-    managedGuildIds: guildIds
+  const actor = await requireAdmin();
+  assertValidUserId(userId);
+  assertValidGuildIds(guildIds);
+  const userRef = db.collection("users").doc(userId);
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new Error("Benutzer nicht gefunden");
+    assertNotAdminTarget(actor.user.role, snap.data()?.role as string | undefined);
+    tx.update(userRef, { managedGuildIds: guildIds });
   });
+
   revalidatePath("/admin");
 }
 
 export async function deleteUser(userId: string) {
-  await requireTrueAdmin();
+  const actor = await requireAdmin();
+  assertValidUserId(userId);
   const userRef = db.collection("users").doc(userId);
 
   await db.runTransaction(async (tx) => {
     const snap = await tx.get(userRef);
     if (!snap.exists) return;
+    assertNotAdminTarget(actor.user.role, snap.data()?.role as string | undefined);
     if (snap.data()?.role === "ADMIN") {
       const admins = await countAdmins();
       if (admins <= 1) {
@@ -177,24 +227,40 @@ export async function deleteUser(userId: string) {
 }
 
 export async function resetUserPassword(userId: string, newPassword: string) {
-  await requireTrueAdmin();
-  if (!newPassword || newPassword.length < 10) {
+  const actor = await requireAdmin();
+  assertValidUserId(userId);
+  if (typeof newPassword !== "string" || newPassword.length < 10) {
     throw new Error("Das neue Passwort muss mindestens 10 Zeichen lang sein.");
   }
+  const userRef = db.collection("users").doc(userId);
   const hash = await bcrypt.hash(newPassword, 10);
-  await db.collection("users").doc(userId).update({
-    passwordHash: hash,
-    failedLoginAttempts: 0,
-    lockoutUntil: null
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new Error("Benutzer nicht gefunden");
+    assertNotAdminTarget(actor.user.role, snap.data()?.role as string | undefined);
+    tx.update(userRef, {
+      passwordHash: hash,
+      failedLoginAttempts: 0,
+      lockoutUntil: null
+    });
   });
+
   revalidatePath("/admin");
 }
 
 export async function unlinkUserGw2(userId: string) {
-  await requireTrueAdmin();
-  await db.collection("users").doc(userId).update({
-    memberId: null
+  const actor = await requireAdmin();
+  assertValidUserId(userId);
+  const userRef = db.collection("users").doc(userId);
+
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(userRef);
+    if (!snap.exists) throw new Error("Benutzer nicht gefunden");
+    assertNotAdminTarget(actor.user.role, snap.data()?.role as string | undefined);
+    tx.update(userRef, { memberId: null });
   });
+
   revalidatePath("/admin");
 }
 
@@ -284,13 +350,17 @@ export async function deleteManualRole(data: FormData) {
 }
 
 export async function createManualUser(data: FormData) {
-  await requireTrueAdmin();
+  const actor = await requireAdmin();
   const username = data.get("username") as string;
   const password = data.get("password") as string;
-  const role = data.get("role") as any;
+  const roleRaw = data.get("role") as string;
 
   if (!username || !password) throw new Error("Benutzername und Passwort sind erforderlich");
-  if (password.length < 10) throw new Error("Das Passwort muss mindestens 10 Zeichen lang sein.");
+  if (typeof password !== "string" || password.length < 10) throw new Error("Das Passwort muss mindestens 10 Zeichen lang sein.");
+  assertValidRole(roleRaw);
+  // ALLIANCE_LEADER darf keine ADMIN-Accounts anlegen.
+  assertNotAdminTarget(actor.user.role, undefined, roleRaw);
+  const role: ValidRole = roleRaw;
 
   const existing = await db.collection("users").where("name", "==", username).limit(1).get();
   if (!existing.empty) throw new Error("Dieser Benutzername existiert bereits");

@@ -43,6 +43,7 @@ interface Guild {
 
 export default function UserManagementClient({ users, guilds, currentUserRole }: { users: User[], guilds: Guild[], currentUserRole?: string }) {
   const isTrueAdmin = currentUserRole === "ADMIN";
+  const roleOptions = isTrueAdmin ? ROLES : ROLES.filter((r) => r !== "ADMIN");
 
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string>("");
@@ -238,7 +239,7 @@ export default function UserManagementClient({ users, guilds, currentUserRole }:
                 onChange={e => setNewUser({...newUser, role: e.target.value})}
                 style={{ width: "100%", padding: "0.5rem", background: "rgba(0,0,0,0.2)", border: "1px solid rgba(255,255,255,0.2)", color: "white", borderRadius: "6px", cursor: "pointer" }}
               >
-                {ROLES.map(r => <option key={r} value={r} style={{ background: "#222" }}>{r}</option>)}
+                {roleOptions.map(r => <option key={r} value={r} style={{ background: "#222" }}>{r}</option>)}
               </select>
             </div>
 
@@ -295,7 +296,8 @@ export default function UserManagementClient({ users, guilds, currentUserRole }:
                       </span>
                       <button
                         onClick={() => handleUnlinkGw2(u.id)}
-                        disabled={busy === u.id + "-unlink"}
+                        disabled={busy === u.id + "-unlink" || adminLocked}
+                        title={adminLocked ? "Nur Administratoren dürfen ADMIN-Accounts verwalten" : undefined}
                         style={{
                           padding: "0.2rem 0.5rem",
                           fontSize: "0.75rem",
@@ -334,9 +336,10 @@ export default function UserManagementClient({ users, guilds, currentUserRole }:
                         width: "160px"
                       }}
                     >
-                      {ROLES.map((r) => (
+                      {roleOptions.map((r) => (
                         <option key={r} value={r} style={{ color: ROLE_COLORS[r] }}>{r}</option>
                       ))}
+                      {u.role === "ADMIN" && !isTrueAdmin && <option key="ADMIN" value="ADMIN" style={{ color: ROLE_COLORS.ADMIN }}>ADMIN</option>}
                     </select>
 
                     {(u.role === "GUILD_LEADER" || u.role === "ALLIANCE_LEADER") && (
@@ -358,7 +361,7 @@ export default function UserManagementClient({ users, guilds, currentUserRole }:
                               <input 
                                 type="checkbox" 
                                 checked={managedIds.includes(g.id)}
-                                disabled={busy?.startsWith(u.id)}
+                                disabled={busy?.startsWith(u.id) || adminLocked}
                                 onChange={() => handleGuildToggle(u.id, g.id, managedIds)}
                                 style={{ accentColor: "var(--accent-color)" }}
                               />
@@ -380,6 +383,8 @@ export default function UserManagementClient({ users, guilds, currentUserRole }:
                     <input
                       type="text"
                       placeholder="Neues Passwort"
+                      disabled={adminLocked}
+                      title={adminLocked ? "Nur Administratoren dürfen ADMIN-Passwörter zurücksetzen" : undefined}
                       value={resetPw[u.id] || ""}
                       onChange={(e: React.ChangeEvent<HTMLInputElement>) => setResetPw((prev: Record<string, string>) => ({ ...prev, [u.id]: e.target.value }))}
 
@@ -395,7 +400,8 @@ export default function UserManagementClient({ users, guilds, currentUserRole }:
                     />
                     <button
                       onClick={() => handlePasswordReset(u.id)}
-                      disabled={busy === u.id + "-pw"}
+                      disabled={busy === u.id + "-pw" || adminLocked}
+                      title={adminLocked ? "Nur Administratoren dürfen ADMIN-Passwörter zurücksetzen" : undefined}
                       style={{
                         padding: "0.3rem 0.6rem",
                         background: "rgba(52,152,219,0.2)",
